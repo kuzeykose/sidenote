@@ -1,0 +1,85 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { findBlocks } from '../src/blocks/findBlocks';
+import { hashBlock } from '../src/blocks/hash';
+import { clear, lookup, write } from '../src/cache/store';
+import { getConfig } from '../src/config';
+import { createAnthropicProvider } from '../src/llm/anthropic';
+import { createOpenAIProvider } from '../src/llm/openai';
+import { buildPrompt } from '../src/llm/prompt';
+import { getProvider } from '../src/llm/provider';
+import { renderDecorations } from '../src/render/decorations';
+import { registerHover } from '../src/render/hover';
+import { computeLayout } from '../src/render/layout';
+import { getFileState } from '../src/state';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+const architectureFiles = [
+  'src/extension.ts',
+  'src/commands.ts',
+  'src/blocks/findBlocks.ts',
+  'src/blocks/hash.ts',
+  'src/llm/provider.ts',
+  'src/llm/openai.ts',
+  'src/llm/anthropic.ts',
+  'src/llm/prompt.ts',
+  'src/cache/store.ts',
+  'src/render/decorations.ts',
+  'src/render/layout.ts',
+  'src/render/hover.ts',
+  'src/state.ts',
+  'src/config.ts',
+  'package.json',
+  'tsconfig.json',
+  'esbuild.mjs',
+  '.vscodeignore',
+];
+
+describe('scaffold', () => {
+  it('keeps the architecture file tree', () => {
+    for (const file of architectureFiles) {
+      expect(existsSync(join(root, file)), file).toBe(true);
+    }
+
+    expect(existsSync(join(root, 'test'))).toBe(true);
+    expect(existsSync(join(root, 'fixtures'))).toBe(true);
+    expect(existsSync(join(root, 'docs/mocks'))).toBe(true);
+  });
+
+  it('exports stub modules so they cannot be deleted unnoticed', () => {
+    expect(typeof findBlocks).toBe('function');
+    expect(typeof hashBlock).toBe('function');
+    expect(typeof getProvider).toBe('function');
+    expect(typeof createOpenAIProvider).toBe('function');
+    expect(typeof createAnthropicProvider).toBe('function');
+    expect(typeof buildPrompt).toBe('function');
+    expect(typeof lookup).toBe('function');
+    expect(typeof write).toBe('function');
+    expect(typeof clear).toBe('function');
+    expect(typeof renderDecorations).toBe('function');
+    expect(typeof computeLayout).toBe('function');
+    expect(typeof registerHover).toBe('function');
+    expect(typeof getFileState).toBe('function');
+    expect(typeof getConfig).toBe('function');
+  });
+
+  it('declares command stubs and the esbuild bundle entry', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      main: string;
+      engines: { vscode: string };
+      contributes: { commands: { command: string }[] };
+    };
+
+    expect(pkg.main).toBe('./dist/extension.js');
+    expect(pkg.engines.vscode).toMatch(/^\^1\./);
+    expect(pkg.contributes.commands.map((command) => command.command)).toEqual([
+      'sidenote.explainFile',
+      'sidenote.explainSelection',
+      'sidenote.setApiKey',
+      'sidenote.clearCache',
+    ]);
+  });
+});
