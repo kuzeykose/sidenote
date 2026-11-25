@@ -1,0 +1,79 @@
+{
+  "name": "sidenote",
+  "displayName": "Sidenote",
+  "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
+  "version": "0.0.1",
+  "publisher": "kuzeykose",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kuzeykose/sidenote.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:sidenote.explainFile",
+    "onCommand:sidenote.explainSelection",
+    "onCommand:sidenote.setApiKey",
+    "onCommand:sidenote.clearCache"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "sidenote.explainFile",
+        "title": "Explain this file",
+        "category": "Sidenote",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "sidenote.explainSelection",
+        "title": "Explain selection",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.setApiKey",
+        "title": "Set API key",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.clearCache",
+        "title": "Clear cache",
+        "category": "Sidenote"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "sidenote.explainFile",
+          "group": "navigation",
+          "when": "editorIsOpen"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "npm run check-types && node esbuild.mjs",
+    "watch": "npm-run-all -p watch:*",
+    "watch:esbuild": "node esbuild.mjs --watch",
+    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
+    "package": "npm run check-types && node esbuild.mjs --production",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "vsix": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.4",
+    "npm-run-all": "^4.1.5",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
