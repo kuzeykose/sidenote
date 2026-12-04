@@ -6,6 +6,7 @@ src/**
 test/**
 fixtures/**
 docs/mocks/**
+docs/spikes/**
 .gitignore
 esbuild.mjs
 vitest.config.ts
