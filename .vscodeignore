@@ -1,5 +1,6 @@
 .vscode/**
 .vscode-test/**
+.github/**
 out/**
 node_modules/**
 src/**
@@ -8,8 +9,10 @@ fixtures/**
 docs/mocks/**
 .gitignore
 esbuild.mjs
+eslint.config.mjs
 vitest.config.ts
 **/tsconfig.json
+tsconfig.integration.json
 **/*.map
 **/*.ts
 **/.vscode-test.*

@@ -36,6 +36,7 @@ const architectureFiles = [
   'tsconfig.json',
   'esbuild.mjs',
   '.vscodeignore',
+  '.github/workflows/ci.yml',
 ];
 
 describe('scaffold', () => {
