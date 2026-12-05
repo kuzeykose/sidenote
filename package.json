@@ -19,7 +19,9 @@
     "onCommand:sidenote.explainFile",
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
-    "onCommand:sidenote.clearCache"
+    "onCommand:sidenote.clearCache",
+    "onCommand:sidenote.spikeRender",
+    "onCommand:sidenote.spikeClear"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -43,6 +45,16 @@
       {
         "command": "sidenote.clearCache",
         "title": "Clear cache",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.spikeRender",
+        "title": "Spike: render right-margin prototype",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.spikeClear",
+        "title": "Spike: clear decorations",
         "category": "Sidenote"
       }
     ],
@@ -94,6 +106,7 @@
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
     "package": "npm run check-types && node esbuild.mjs --production",
     "check-types": "tsc --noEmit",
+    "lint": "eslint src test",
     "compile-tests": "tsc -p tsconfig.integration.json",
     "pretest:integration": "npm run compile && npm run compile-tests",
     "test:integration": "vscode-test",
@@ -108,8 +121,10 @@
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.6.0",
     "esbuild": "^0.25.4",
+    "eslint": "^9.28.0",
     "npm-run-all": "^4.1.5",
     "typescript": "^5.8.3",
+    "typescript-eslint": "^8.33.1",
     "vitest": "^3.1.3"
   }
 }

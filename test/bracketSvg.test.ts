@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildLineSvg,
+  buildLineUnicode,
+  planLineDrawings,
+  svgDataUri,
+} from '../src/render/bracketSvg';
+import { computeLayout, LAYOUT } from '../src/render/layout';
+import { buildHoverMarkdown, SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND } from '../src/render/hover';
+import { SPIKE_FIXTURE_SOURCE, locateSpikeBlocks } from '../src/render/spikeFixture';
+
+describe('bracket SVG / unicode planners', () => {
+  const located = locateSpikeBlocks(SPIKE_FIXTURE_SOURCE);
+  const lineChars = SPIKE_FIXTURE_SOURCE.split('\n').map((line) => line.length);
+  const layout = computeLayout({
+    editorWidthPx: 1400,
+    longestLineChars: Math.max(...lineChars),
+    blocks: located.map((block) => ({
+      id: block.id,
+      startLine: block.startLine,
+      endLine: block.endLine,
+      depth: block.depth,
+      description: block.summary,
+      firstLineChars: block.firstLineChars,
+      lastLineChars: block.lastLineChars,
+    })),
+  });
+
+  it('composites nested lanes onto shared lines (one model per line)', () => {
+    const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', 'applyDiscount');
+    const inner = layout.blocks.find((block) => block.id === 'applyDiscount');
+    expect(inner).toBeDefined();
+    const first = models.find((model) => model.line === inner!.startLine);
+    const last = models.find((model) => model.line === inner!.endLine);
+    const mid = models.find((model) => model.line === inner!.startLine + 1);
+    expect(first?.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'first')).toBe(true);
+    expect(last?.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'last')).toBe(true);
+    expect(mid?.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'middle')).toBe(true);
+    expect(first?.segments.some((segment) => segment.id === 'processOrder')).toBe(true);
+  });
+
+  it('draws 1px paths and italic SVG text; loading uses dashed strokes and skeleton rects', () => {
+    const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', 'applyDiscount');
+    expect(buildLineSvg(models[0]!, 'applyDiscount')).toContain('stroke-width="1"');
+    const labeled = models.find((model) => model.labels.length > 0);
+    expect(labeled).toBeDefined();
+    const svg = buildLineSvg(labeled!, 'applyDiscount');
+    expect(svg).toContain('font-style="italic"');
+    expect(svgDataUri(svg).startsWith('data:image/svg+xml;utf8,')).toBe(true);
+
+    const loading = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'loading', undefined);
+    const loadingLabeled = loading.find((model) => model.labels.length > 0);
+    expect(loadingLabeled).toBeDefined();
+    const loadingSvg = buildLineSvg(loadingLabeled!);
+    expect(loadingSvg).toContain('stroke-dasharray="3.5 3"');
+    expect(loadingSvg).toContain('<rect');
+    expect(loadingSvg).not.toContain('<text');
+  });
+
+  it('unicode mode emits box-drawing in a single after-string per line', () => {
+    const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', undefined);
+    const firstInner = models.find((model) =>
+      model.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'first'),
+    );
+    const labeled = models.find((model) =>
+      model.labels.some((label) => label.text.includes('Applies the coupon')),
+    );
+    const text = buildLineUnicode(firstInner!, LAYOUT.characterWidthPx, true);
+    expect(text).toMatch(/[┐│┤]/);
+    expect(labeled).toBeDefined();
+    expect(buildLineUnicode(labeled!, LAYOUT.characterWidthPx, true)).toContain('Applies the coupon');
+  });
+});
+
+describe('hover markdown', () => {
+  it('includes command URIs for Full/Truncate and omits them in Bracket-only', () => {
+    const withActions = buildHoverMarkdown({
+      summary: 'one-liner',
+      detail: 'longer detail\npercent is 0–100.\nInputs: total.',
+      showActions: true,
+      blockId: 'applyDiscount',
+    });
+    expect(withActions).toContain('longer detail\n\npercent is 0–100.\n\nInputs: total.');
+    expect(withActions).toContain(`command:${SPIKE_REGENERATE_COMMAND}?`);
+    expect(withActions).toContain(`command:${SPIKE_COPY_COMMAND}?`);
+
+    const compact = buildHoverMarkdown({
+      summary: 'one-liner',
+      detail: 'longer detail',
+      showActions: false,
+      blockId: 'applyDiscount',
+    });
+    expect(compact).toBe('one-liner');
+    expect(compact).not.toContain('command:');
+  });
+});
