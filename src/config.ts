@@ -1,3 +1,156 @@
-export function getConfig(): unknown {
-  return undefined;
+export const CONFIG_SECTION = 'sidenote';
+
+export const PROVIDER_IDS = ['openai', 'anthropic', 'openai-compatible'] as const;
+
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+export const DEFAULT_PROVIDER: ProviderId = 'openai';
+
+export const PROVIDER_LABELS: Record<ProviderId, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  'openai-compatible': 'OpenAI-compatible',
+};
+
+export type SidenoteSettings = {
+  provider: ProviderId;
+  model: string;
+  baseUrl: string;
+};
+
+/** Subset of `vscode.SecretStorage` used so tests can inject a fake. */
+export type SecretStorageLike = {
+  get(key: string): Thenable<string | undefined>;
+  store(key: string, value: string): Thenable<void>;
+  delete(key: string): Thenable<void>;
+};
+
+export type SettingsReader = {
+  get<T = unknown>(key: string): T | undefined;
+};
+
+export type ApiKeyCommandUi = {
+  pickAction(input: { provider: ProviderId; hasKey: boolean }): Promise<'set' | 'clear' | undefined>;
+  promptSecret(provider: ProviderId): Promise<string | undefined>;
+  confirmClear(provider: ProviderId): Promise<boolean>;
+};
+
+export type ApiKeyCommandResult = 'stored' | 'cleared' | 'cancelled';
+
+const API_KEY_SECRET_PREFIX = 'sidenote.apiKey.';
+
+let boundGetSection: (() => SettingsReader) | undefined;
+let boundSecrets: SecretStorageLike | undefined;
+
+export function apiKeySecretId(provider: ProviderId): string {
+  return `${API_KEY_SECRET_PREFIX}${provider}`;
+}
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return value === 'openai' || value === 'anthropic' || value === 'openai-compatible';
+}
+
+export function initializeConfig(input: {
+  getSection: () => SettingsReader;
+  secrets: SecretStorageLike;
+}): void {
+  boundGetSection = input.getSection;
+  boundSecrets = input.secrets;
+}
+
+export function readSettings(section: SettingsReader): SidenoteSettings {
+  return {
+    provider: parseProvider(section.get('provider')),
+    model: parseString(section.get('model')),
+    baseUrl: parseString(section.get('baseUrl')),
+  };
+}
+
+export function getConfig(section?: SettingsReader): SidenoteSettings {
+  if (section) {
+    return readSettings(section);
+  }
+  if (!boundGetSection) {
+    throw new Error('Sidenote configuration is not initialized. Call initializeConfig() from activate().');
+  }
+  return readSettings(boundGetSection());
+}
+
+export async function readApiKey(secrets: SecretStorageLike, provider: ProviderId): Promise<string | undefined> {
+  const value = await secrets.get(apiKeySecretId(provider));
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export async function writeApiKey(
+  secrets: SecretStorageLike,
+  provider: ProviderId,
+  apiKey: string,
+): Promise<void> {
+  const trimmed = apiKey.trim();
+  if (trimmed.length === 0) {
+    throw new Error('API key must not be empty.');
+  }
+  await secrets.store(apiKeySecretId(provider), trimmed);
+}
+
+export async function deleteApiKey(secrets: SecretStorageLike, provider: ProviderId): Promise<void> {
+  await secrets.delete(apiKeySecretId(provider));
+}
+
+export function requireSecrets(): SecretStorageLike {
+  if (!boundSecrets) {
+    throw new Error('Sidenote SecretStorage is not initialized. Call initializeConfig() from activate().');
+  }
+  return boundSecrets;
+}
+
+export async function getApiKey(
+  provider?: ProviderId,
+  secrets: SecretStorageLike = requireSecrets(),
+): Promise<string | undefined> {
+  return readApiKey(secrets, provider ?? getConfig().provider);
+}
+
+export async function setOrClearApiKey(
+  secrets: SecretStorageLike,
+  provider: ProviderId,
+  ui: ApiKeyCommandUi,
+): Promise<ApiKeyCommandResult> {
+  const hasKey = (await readApiKey(secrets, provider)) !== undefined;
+  const action = hasKey ? await ui.pickAction({ provider, hasKey }) : 'set';
+  if (action === undefined) {
+    return 'cancelled';
+  }
+
+  if (action === 'clear') {
+    const confirmed = await ui.confirmClear(provider);
+    if (!confirmed) {
+      return 'cancelled';
+    }
+    await deleteApiKey(secrets, provider);
+    return 'cleared';
+  }
+
+  const value = await ui.promptSecret(provider);
+  if (value === undefined) {
+    return 'cancelled';
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return 'cancelled';
+  }
+  await writeApiKey(secrets, provider, trimmed);
+  return 'stored';
+}
+
+function parseProvider(value: unknown): ProviderId {
+  return isProviderId(value) ? value : DEFAULT_PROVIDER;
+}
+
+function parseString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }
