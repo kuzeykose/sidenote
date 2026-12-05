@@ -54,6 +54,8 @@ export interface BlockExtent {
   endLine: number;
   depth: number;
   children?: readonly BlockExtent[];
+  /** Optional identity; passed through so callers (the spike, later renderer) can join results. */
+  id?: string;
 }
 
 export interface LayoutInput {
@@ -72,9 +74,15 @@ export interface LayoutInput {
    * Missing entries are treated as 0.
    */
   lineCharCounts?: readonly number[];
+  /**
+   * Skip the space-based stage table. The spike Host uses this because the
+   * editor pixel width cannot be measured; the product path must not.
+   */
+  stageOverride?: LayoutStage;
 }
 
 export interface LaidOutBlock {
+  id?: string;
   startLine: number;
   endLine: number;
   depth: number;
@@ -155,7 +163,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     gutterPx,
     rightPadPx,
   });
-  const stage = stageForSpace(spacePx);
+  const stage = input.stageOverride ?? stageForSpace(spacePx);
   const extents = flattenExtents(input.blocks);
   const maxDepth = extents.reduce((max, block) => Math.max(max, block.depth), 0);
   const nested = maxDepth > 0;
@@ -184,6 +192,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
           : unnestedLabelWidthPx;
 
     return {
+      id: block.id,
       startLine: block.startLine,
       endLine: block.endLine,
       depth: block.depth,

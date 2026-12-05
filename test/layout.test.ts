@@ -545,6 +545,25 @@ describe('input measurements', () => {
 });
 
 describe('layout.ts isolation', () => {
+  it('passes optional ids through and honors stageOverride', () => {
+    const withId = layout({
+      editorWidthPx: 830,
+      blocks: [{ id: 'vpc', startLine: 0, endLine: 3, depth: 0 }],
+    });
+    expect(withId.blocks[0]?.id).toBe('vpc');
+
+    const forced = layout({
+      editorWidthPx: LAYOUT.mockFullEditorWidthPx,
+      longestLineChars: 96,
+      stageOverride: 'full',
+      blocks: [{ startLine: 0, endLine: 4, depth: 0 }],
+    });
+    expect(forced.spacePx).toBeLessThan(0);
+    expect(forced.stage).toBe('full');
+    expect(forced.gapPx).toBe(36);
+    expect(forced.blocks[0]?.labelWidthPx).toBeGreaterThanOrEqual(200);
+  });
+
   it('does not import vscode', () => {
     const source = readFileSync(join(root, 'src/render/layout.ts'), 'utf8');
     expect(source).not.toMatch(/from ['"]vscode['"]/);
