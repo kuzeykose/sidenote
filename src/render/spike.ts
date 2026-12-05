@@ -6,14 +6,12 @@ import {
   blocksFromDocument,
   clearSpikeDecorations,
 } from './decorations';
+import { LAYOUT, type LayoutStage } from './layout';
 import {
-  LAYOUT,
-  computeLayout,
   editorLineHeightPx,
   estimatedCharWidthPx,
-  type LayoutBlockInput,
-  type LayoutStage,
-} from './layout';
+  layoutSpike,
+} from './spikeLayout';
 import {
   SPIKE_FIXTURE_MARK,
   SPIKE_FIXTURE_SOURCE,
@@ -109,10 +107,11 @@ export async function runSpike(
   const metrics = editorMetrics(editor);
   const editorWidthPx = widthForMode(mode);
   const stageOverride = stageForMode(mode);
-  const layout = computeLayout({
+  const layout = layoutSpike({
     editorWidthPx,
     longestLineChars: Math.max(...metrics.lineChars, 1),
     characterWidthPx: metrics.characterWidthPx,
+    lineCharCounts: metrics.lineChars,
     stageOverride,
     blocks: toLayoutBlocks(blocks),
   });
@@ -218,7 +217,7 @@ function widthForMode(mode: SpikeMode): number {
   }
 }
 
-function toLayoutBlocks(blocks: readonly LocatedSpikeBlock[]): LayoutBlockInput[] {
+function toLayoutBlocks(blocks: readonly LocatedSpikeBlock[]) {
   return blocks.map((block) => ({
     id: block.id,
     startLine: block.startLine,

@@ -5,16 +5,19 @@ import {
   planLineDrawings,
   svgDataUri,
 } from '../src/render/bracketSvg';
-import { computeLayout, LAYOUT } from '../src/render/layout';
+import { LAYOUT } from '../src/render/layout';
+import { layoutSpike } from '../src/render/spikeLayout';
 import { buildHoverMarkdown, SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND } from '../src/render/hover';
 import { SPIKE_FIXTURE_SOURCE, locateSpikeBlocks } from '../src/render/spikeFixture';
 
 describe('bracket SVG / unicode planners', () => {
   const located = locateSpikeBlocks(SPIKE_FIXTURE_SOURCE);
   const lineChars = SPIKE_FIXTURE_SOURCE.split('\n').map((line) => line.length);
-  const layout = computeLayout({
+  const layout = layoutSpike({
     editorWidthPx: 1400,
     longestLineChars: Math.max(...lineChars),
+    characterWidthPx: LAYOUT.characterWidthPx,
+    lineCharCounts: lineChars,
     blocks: located.map((block) => ({
       id: block.id,
       startLine: block.startLine,

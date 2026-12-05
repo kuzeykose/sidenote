@@ -1,0 +1,310 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  apiKeySecretId,
+  deleteApiKey,
+  getApiKey,
+  getConfig,
+  initializeConfig,
+  PROVIDER_IDS,
+  readApiKey,
+  readSettings,
+  setOrClearApiKey,
+  writeApiKey,
+  type ApiKeyCommandUi,
+  type SecretStorageLike,
+  type SettingsReader,
+} from '../src/config';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+class MemorySecretStorage implements SecretStorageLike {
+  readonly data = new Map<string, string>();
+  readonly ops: Array<{ op: 'get' | 'store' | 'delete'; key: string; value?: string }> = [];
+
+  get(key: string): Thenable<string | undefined> {
+    this.ops.push({ op: 'get', key });
+    return Promise.resolve(this.data.get(key));
+  }
+
+  store(key: string, value: string): Thenable<void> {
+    this.ops.push({ op: 'store', key, value });
+    this.data.set(key, value);
+    return Promise.resolve();
+  }
+
+  delete(key: string): Thenable<void> {
+    this.ops.push({ op: 'delete', key });
+    this.data.delete(key);
+    return Promise.resolve();
+  }
+}
+
+class MemorySettings implements SettingsReader {
+  constructor(private readonly values: Record<string, unknown> = {}) {}
+
+  get<T = unknown>(key: string): T | undefined {
+    return this.values[key] as T | undefined;
+  }
+
+  set(key: string, value: unknown): void {
+    this.values[key] = value;
+  }
+}
+
+function scriptedUi(plan: {
+  action?: 'set' | 'clear';
+  secret?: string;
+  confirm?: boolean;
+}): ApiKeyCommandUi {
+  return {
+    pickAction: async () => plan.action,
+    promptSecret: async () => plan.secret,
+    confirmClear: async () => plan.confirm ?? false,
+  };
+}
+
+describe('contributed settings', () => {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+    contributes: {
+      configuration: {
+        title: string;
+        properties: Record<string, { type: string; enum?: string[]; default?: unknown }>;
+      };
+      commands: { command: string; title: string; category: string }[];
+    };
+  };
+
+  it('shows provider, model, and compatible base URL under a Sidenote section', () => {
+    expect(pkg.contributes.configuration.title).toBe('Sidenote');
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.enum).toEqual([
+      'openai',
+      'anthropic',
+      'openai-compatible',
+    ]);
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.default).toBe('openai');
+    expect(pkg.contributes.configuration.properties['sidenote.model']?.type).toBe('string');
+    expect(pkg.contributes.configuration.properties['sidenote.baseUrl']?.type).toBe('string');
+  });
+
+  it('does not contribute an API key setting', () => {
+    expect(pkg.contributes.configuration.properties['sidenote.apiKey']).toBeUndefined();
+    expect(JSON.stringify(pkg.contributes.configuration)).not.toMatch(/apiKey|secret|token/i);
+  });
+
+  it('keeps Set API key discoverable in the command palette', () => {
+    expect(pkg.contributes.commands).toContainEqual({
+      command: 'sidenote.setApiKey',
+      title: 'Set API key',
+      category: 'Sidenote',
+    });
+  });
+});
+
+describe('readSettings', () => {
+  it('returns provider, model, and base URL without an API key field', () => {
+    const settings = readSettings(
+      new MemorySettings({
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-5',
+        baseUrl: 'https://example.invalid/v1',
+      }),
+    );
+
+    expect(settings).toEqual({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-5',
+      baseUrl: 'https://example.invalid/v1',
+    });
+    expect(settings).not.toHaveProperty('apiKey');
+  });
+
+  it('defaults an unknown provider and trims strings', () => {
+    const settings = readSettings(
+      new MemorySettings({
+        provider: 'not-a-provider',
+        model: '  gpt-4.1  ',
+        baseUrl: '  http://localhost:11434/v1  ',
+      }),
+    );
+
+    expect(settings.provider).toBe('openai');
+    expect(settings.model).toBe('gpt-4.1');
+    expect(settings.baseUrl).toBe('http://localhost:11434/v1');
+  });
+});
+
+describe('SecretStorage wrapper', () => {
+  it('stores, reads, replaces, and deletes a key on a fake SecretStorage', async () => {
+    const secrets = new MemorySecretStorage();
+
+    expect(await readApiKey(secrets, 'openai')).toBeUndefined();
+
+    await writeApiKey(secrets, 'openai', ' sk-original ');
+    expect(await readApiKey(secrets, 'openai')).toBe('sk-original');
+
+    await writeApiKey(secrets, 'openai', 'sk-replaced');
+    expect(await readApiKey(secrets, 'openai')).toBe('sk-replaced');
+
+    await deleteApiKey(secrets, 'openai');
+    expect(await readApiKey(secrets, 'openai')).toBeUndefined();
+  });
+
+  it('scopes secrets by provider so switching provider does not write the previous key into settings', async () => {
+    const secrets = new MemorySecretStorage();
+    const settings = new MemorySettings({ provider: 'openai' });
+
+    await writeApiKey(secrets, 'openai', 'sk-openai');
+    settings.set('provider', 'anthropic');
+
+    const config = readSettings(settings);
+    expect(config.provider).toBe('anthropic');
+    expect(await readApiKey(secrets, 'openai')).toBe('sk-openai');
+    expect(await readApiKey(secrets, 'anthropic')).toBeUndefined();
+
+    await writeApiKey(secrets, 'anthropic', 'sk-anthropic');
+    expect(await readApiKey(secrets, 'openai')).toBe('sk-openai');
+    expect(await readApiKey(secrets, 'anthropic')).toBe('sk-anthropic');
+
+    expect(secrets.data.has('sidenote.apiKey.openai')).toBe(true);
+    expect(settings.get('apiKey')).toBeUndefined();
+    expect(settings.get('provider')).toBe('anthropic');
+  });
+
+  it('uses provider-scoped secret ids and never writes workspace/global state keys', async () => {
+    const secrets = new MemorySecretStorage();
+
+    for (const provider of PROVIDER_IDS) {
+      expect(apiKeySecretId(provider)).toBe(`sidenote.apiKey.${provider}`);
+      await writeApiKey(secrets, provider, `key-for-${provider}`);
+    }
+
+    expect([...secrets.data.keys()]).toEqual([
+      'sidenote.apiKey.openai',
+      'sidenote.apiKey.anthropic',
+      'sidenote.apiKey.openai-compatible',
+    ]);
+    expect(secrets.ops.filter((op) => op.op === 'store').every((op) => op.key.startsWith('sidenote.apiKey.'))).toBe(
+      true,
+    );
+  });
+
+  it('refuses to store an empty API key', async () => {
+    const secrets = new MemorySecretStorage();
+    await expect(writeApiKey(secrets, 'openai', '   ')).rejects.toThrow(/empty/);
+    expect(secrets.data.size).toBe(0);
+  });
+});
+
+describe('set or clear API key flow', () => {
+  it('stores a password-box value only in SecretStorage', async () => {
+    const secrets = new MemorySecretStorage();
+    const result = await setOrClearApiKey(
+      secrets,
+      'openai-compatible',
+      scriptedUi({ secret: ' olp-key ' }),
+    );
+
+    expect(result).toBe('stored');
+    expect(await readApiKey(secrets, 'openai-compatible')).toBe('olp-key');
+    expect([...secrets.data.keys()]).toEqual(['sidenote.apiKey.openai-compatible']);
+  });
+
+  it('replaces an existing key', async () => {
+    const secrets = new MemorySecretStorage();
+    await writeApiKey(secrets, 'anthropic', 'old-key');
+
+    const result = await setOrClearApiKey(
+      secrets,
+      'anthropic',
+      scriptedUi({ action: 'set', secret: 'new-key' }),
+    );
+
+    expect(result).toBe('stored');
+    expect(await readApiKey(secrets, 'anthropic')).toBe('new-key');
+  });
+
+  it('deletes a stored key after confirm', async () => {
+    const secrets = new MemorySecretStorage();
+    await writeApiKey(secrets, 'openai', 'sk-to-clear');
+
+    const result = await setOrClearApiKey(
+      secrets,
+      'openai',
+      scriptedUi({ action: 'clear', confirm: true }),
+    );
+
+    expect(result).toBe('cleared');
+    expect(await readApiKey(secrets, 'openai')).toBeUndefined();
+  });
+
+  it('leaves the key in place when clear is cancelled', async () => {
+    const secrets = new MemorySecretStorage();
+    await writeApiKey(secrets, 'openai', 'sk-keep');
+
+    expect(await setOrClearApiKey(secrets, 'openai', scriptedUi({ action: 'clear', confirm: false }))).toBe(
+      'cancelled',
+    );
+    expect(await readApiKey(secrets, 'openai')).toBe('sk-keep');
+  });
+
+  it('treats an empty password box as cancel, not a write', async () => {
+    const secrets = new MemorySecretStorage();
+    expect(await setOrClearApiKey(secrets, 'openai', scriptedUi({ action: 'set', secret: '  ' }))).toBe(
+      'cancelled',
+    );
+    expect(secrets.data.size).toBe(0);
+  });
+
+  it('cancels without writing when the password box is dismissed', async () => {
+    const secrets = new MemorySecretStorage();
+    expect(await setOrClearApiKey(secrets, 'openai', scriptedUi({}))).toBe('cancelled');
+    expect(secrets.data.size).toBe(0);
+    expect(secrets.ops.some((op) => op.op === 'store' || op.op === 'delete')).toBe(false);
+  });
+});
+
+describe('initializeConfig', () => {
+  it('lets getConfig and getApiKey read the bound settings and secrets', async () => {
+    const secrets = new MemorySecretStorage();
+    const settings = new MemorySettings({
+      provider: 'openai-compatible',
+      model: 'llama3.2',
+      baseUrl: 'http://localhost:11434/v1',
+    });
+    await writeApiKey(secrets, 'openai-compatible', 'local-key');
+
+    initializeConfig({
+      getSection: () => settings,
+      secrets,
+    });
+
+    expect(getConfig()).toEqual({
+      provider: 'openai-compatible',
+      model: 'llama3.2',
+      baseUrl: 'http://localhost:11434/v1',
+    });
+    expect(await getApiKey()).toBe('local-key');
+    expect(await getApiKey('openai')).toBeUndefined();
+  });
+});
+
+describe('source review: keys stay out of settings and memento', () => {
+  it('does not write keys through workspaceState, globalState, or settings update', () => {
+    for (const file of ['src/config.ts', 'src/commands.ts']) {
+      const text = readFileSync(join(root, file), 'utf8');
+      expect(text, file).not.toMatch(/workspaceState/);
+      expect(text, file).not.toMatch(/globalState/);
+      expect(text, file).not.toMatch(/getConfiguration\([^)]*\)\.update/);
+      expect(text, file).not.toMatch(/console\.(log|info|debug|warn|error)/);
+    }
+
+    const extension = readFileSync(join(root, 'src/extension.ts'), 'utf8');
+    expect(extension).not.toMatch(/workspaceState\.update/);
+    expect(extension).not.toMatch(/globalState\.update/);
+    expect(extension).not.toMatch(/getConfiguration\([^)]*\)\.update/);
+    expect(extension).not.toMatch(/console\.(log|info|debug|warn|error)/);
+  });
+});

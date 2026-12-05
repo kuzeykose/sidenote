@@ -11,7 +11,7 @@ import {
   SPIKE_REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
-import type { LayoutResult } from './layout';
+import type { SpikeLayoutResult } from './spikeLayout';
 import { locateSpikeBlocks, type LocatedSpikeBlock } from './spikeFixture';
 
 let marginType: vscode.TextEditorDecorationType | undefined;
@@ -37,7 +37,7 @@ export function clearSpikeDecorations(editor?: vscode.TextEditor): void {
 
 export function applySvgDecorations(
   editor: vscode.TextEditor,
-  layout: LayoutResult,
+  layout: SpikeLayoutResult,
   blocks: readonly LocatedSpikeBlock[],
   visual: SpikeVisual,
   characterWidthPx: number,
@@ -85,7 +85,7 @@ export function applySvgDecorations(
 
 export function applyUnicodeDecorations(
   editor: vscode.TextEditor,
-  layout: LayoutResult,
+  layout: SpikeLayoutResult,
   blocks: readonly LocatedSpikeBlock[],
   characterWidthPx: number,
   lineHeightPx: number,
@@ -186,7 +186,7 @@ function ensureTypes(): void {
 
 function applyWash(
   editor: vscode.TextEditor,
-  layout: LayoutResult,
+  layout: SpikeLayoutResult,
   activeBlockId: string | undefined,
 ): void {
   if (!washType) {

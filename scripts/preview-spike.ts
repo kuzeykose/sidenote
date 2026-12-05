@@ -6,17 +6,19 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLineSvg, planLineDrawings } from '../src/render/bracketSvg';
-import { LAYOUT, computeLayout } from '../src/render/layout';
+import { LAYOUT } from '../src/render/layout';
+import { layoutSpike } from '../src/render/spikeLayout';
 import { SPIKE_FIXTURE_SOURCE, locateSpikeBlocks } from '../src/render/spikeFixture';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const lines = SPIKE_FIXTURE_SOURCE.replace(/\n$/, '').split('\n');
 const lineChars = lines.map((line) => line.length);
 const located = locateSpikeBlocks(SPIKE_FIXTURE_SOURCE);
-const layout = computeLayout({
+const layout = layoutSpike({
   editorWidthPx: 1400,
   longestLineChars: Math.max(...lineChars),
   characterWidthPx: LAYOUT.characterWidthPx,
+  lineCharCounts: lineChars,
   blocks: located.map((block) => ({
     id: block.id,
     startLine: block.startLine,

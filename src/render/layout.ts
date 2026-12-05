@@ -1,10 +1,23 @@
 /**
  * Layout A geometry. Pure functions — no `vscode` imports.
  *
- * Pixel numbers come from the locked notes cited in issues #3 and #10
- * (JetBrains Mono 14 → 8.4px/ch, 80px gutter, 20px right pad). Callers
- * pass real font/gutter measurements when they have them. This module
- * does not try to read the editor.
+ * Locked rules from issue #10 / the notes table:
+ *
+ *   space = editorWidth − gutter − longestLine (chars × characterWidth) − rightPad
+ *
+ * | Stage         | When                    | Geometry                                      |
+ * | ------------- | ----------------------- | --------------------------------------------- |
+ * | Full          | space ≥ 250px           | 36px gap; labels 200–280px (2 lines)          |
+ * | Truncate      | 155px ≤ space < 250px   | 36px gap; labels shrink, 104px min (1 line)   |
+ * | Bracket-only  | space < 155px           | no labels; 16px gap, or bar at right − 20px   |
+ *
+ * Nested Full: innermost bar 36px after the longest line, 200px inner
+ * label lane, 236px outer labels. Same-depth bars share an x. Every
+ * level is always shown; this module does not drop a lane when nested
+ * Full does not fit the pane (notes vs 830px mock).
+ *
+ * Character width and gutter are inputs so a real editor font can be
+ * passed in later. This module does not measure the editor.
  */
 
 export const LAYOUT = {
@@ -17,13 +30,12 @@ export const LAYOUT = {
   maxLabelWidthPx: 280,
   innerLabelWidthPx: 200,
   outerLabelWidthPx: 236,
-  /** 12px italic sans, matched to Host overflow vs a 200px label box. */
-  labelFontCharWidthPx: 6.2,
   fullGapPx: 36,
   bracketOnlyGapPx: 16,
   labelInsetPx: 14,
   armInsetPx: 10,
   washClipPastLinePx: 20,
+  bracketOnlyLaneStridePx: 8,
   mockFullEditorWidthPx: 830,
   mockTruncateEditorWidthPx: 760,
   mockBracketOnlyEditorWidthPx: 626,
@@ -32,29 +44,45 @@ export const LAYOUT = {
 
 export type LayoutStage = 'full' | 'truncate' | 'bracket-only';
 
-export interface LayoutBlockInput {
-  id: string;
+/**
+ * Minimal extent shape for layout. Compatible with PR #22's `Block`
+ * (0-based inclusive `startLine` / `endLine`, `depth`, `children`)
+ * without importing that module.
+ */
+export interface BlockExtent {
   startLine: number;
   endLine: number;
   depth: number;
-  description: string;
-  firstLineChars: number;
-  lastLineChars: number;
+  children?: readonly BlockExtent[];
+  /** Optional identity; passed through so callers (the spike, later renderer) can join results. */
+  id?: string;
 }
 
 export interface LayoutInput {
+  /** Editor pane width in CSS pixels. Not measured here. */
   editorWidthPx: number;
-  gutterPx?: number;
+  /** Glyph width in CSS pixels (notes mock: 8.4 for JetBrains Mono 14). */
+  characterWidthPx: number;
+  /** Longest line in the pane, in characters. Shared bar x uses this. */
   longestLineChars: number;
-  characterWidthPx?: number;
+  /** 0-based inclusive extents; a forest or a flat list both work. */
+  blocks: readonly BlockExtent[];
+  gutterPx?: number;
   rightPadPx?: number;
-  /** When set, skip the space-based Full/Truncate/Bracket-only table. */
+  /**
+   * Character counts per 0-based line, for horizontal arm starts.
+   * Missing entries are treated as 0.
+   */
+  lineCharCounts?: readonly number[];
+  /**
+   * Skip the space-based stage table. The spike Host uses this because the
+   * editor pixel width cannot be measured; the product path must not.
+   */
   stageOverride?: LayoutStage;
-  blocks: LayoutBlockInput[];
 }
 
 export interface LaidOutBlock {
-  id: string;
+  id?: string;
   startLine: number;
   endLine: number;
   depth: number;
@@ -65,10 +93,8 @@ export interface LaidOutBlock {
   labelWidthPx: number;
   armStartFirstPx: number;
   armStartLastPx: number;
-  description: string;
-  labelLines: string[];
-  /** First source line that should carry a label (vertical center of the bracket). */
-  labelStartLine: number;
+  /** Midpoint of the bracket in 0-based line space (may be fractional). */
+  labelCenterLine: number;
 }
 
 export interface LayoutResult {
@@ -79,23 +105,24 @@ export interface LayoutResult {
   laneStridePx: number;
   washClipPx: number;
   maxDepth: number;
+  /** 2 in Full, 1 in Truncate, 0 when labels are hidden. */
+  labelMaxLines: 0 | 1 | 2;
   blocks: LaidOutBlock[];
 }
 
 export function availableSpacePx(input: {
   editorWidthPx: number;
-  gutterPx?: number;
+  characterWidthPx: number;
   longestLineChars: number;
-  characterWidthPx?: number;
+  gutterPx?: number;
   rightPadPx?: number;
 }): number {
   const gutterPx = input.gutterPx ?? LAYOUT.gutterPx;
-  const characterWidthPx = input.characterWidthPx ?? LAYOUT.characterWidthPx;
   const rightPadPx = input.rightPadPx ?? LAYOUT.rightPadPx;
   return (
     input.editorWidthPx -
     gutterPx -
-    input.longestLineChars * characterWidthPx -
+    input.longestLineChars * input.characterWidthPx -
     rightPadPx
   );
 }
@@ -110,118 +137,59 @@ export function stageForSpace(spacePx: number): LayoutStage {
   return 'bracket-only';
 }
 
-export function visibleCharCount(text: string, tabSize = 4): number {
-  let count = 0;
-  for (const char of text) {
-    if (char === '\t') {
-      count += tabSize - (count % tabSize);
-    } else {
-      count += 1;
+export function flattenExtents(blocks: readonly BlockExtent[]): BlockExtent[] {
+  const out: BlockExtent[] = [];
+  const walk = (block: BlockExtent): void => {
+    out.push(block);
+    for (const child of block.children ?? []) {
+      walk(child);
     }
+  };
+  for (const block of blocks) {
+    walk(block);
   }
-  return count;
-}
-
-export function editorLineHeightPx(fontSize: number, lineHeightSetting: number): number {
-  if (lineHeightSetting === 0) {
-    return Math.round(fontSize * 1.35);
-  }
-  if (lineHeightSetting < 8) {
-    return fontSize * lineHeightSetting;
-  }
-  return lineHeightSetting;
-}
-
-/** Scale the mock 8.4px/ch (JetBrains Mono 14) to the running editor font size. */
-export function estimatedCharWidthPx(fontSize: number): number {
-  return LAYOUT.characterWidthPx * (fontSize / 14);
-}
-
-export function ellipsis(text: string, maxChars: number): string {
-  if (maxChars <= 0) {
-    return '';
-  }
-  if (text.length <= maxChars) {
-    return text;
-  }
-  if (maxChars === 1) {
-    return '…';
-  }
-  return `${text.slice(0, maxChars - 1)}…`;
-}
-
-export function wrapLabel(
-  text: string,
-  maxWidthPx: number,
-  fontCharWidthPx: number,
-  maxLines: 1 | 2,
-): string[] {
-  const maxChars = Math.max(1, Math.floor(maxWidthPx / fontCharWidthPx));
-  if (maxLines === 1) {
-    return [ellipsis(text, maxChars)];
-  }
-  if (text.length <= maxChars) {
-    return [text];
-  }
-
-  const breakAt = lastBreak(text, maxChars);
-  const first = text.slice(0, breakAt).trimEnd();
-  const rest = text.slice(breakAt).trimStart();
-  return [first, ellipsis(rest, maxChars)];
+  return out;
 }
 
 export function computeLayout(input: LayoutInput): LayoutResult {
   const gutterPx = input.gutterPx ?? LAYOUT.gutterPx;
-  const characterWidthPx = input.characterWidthPx ?? LAYOUT.characterWidthPx;
   const rightPadPx = input.rightPadPx ?? LAYOUT.rightPadPx;
+  const characterWidthPx = input.characterWidthPx;
   const longestLinePx = input.longestLineChars * characterWidthPx;
   const spacePx = availableSpacePx({
     editorWidthPx: input.editorWidthPx,
-    gutterPx,
-    longestLineChars: input.longestLineChars,
     characterWidthPx,
+    longestLineChars: input.longestLineChars,
+    gutterPx,
     rightPadPx,
   });
   const stage = input.stageOverride ?? stageForSpace(spacePx);
-  const maxDepth = input.blocks.reduce((max, block) => Math.max(max, block.depth), 0);
+  const extents = flattenExtents(input.blocks);
+  const maxDepth = extents.reduce((max, block) => Math.max(max, block.depth), 0);
+  const nested = maxDepth > 0;
 
   const gapPx =
     stage === 'bracket-only'
-      ? bracketOnlyGap(spacePx, longestLinePx, input.editorWidthPx, gutterPx)
+      ? bracketOnlyGap(spacePx, longestLinePx, input.editorWidthPx, gutterPx, rightPadPx)
       : LAYOUT.fullGapPx;
 
-  const labelWidthPx = labelWidthFor(stage, spacePx, gapPx, maxDepth);
-  const laneStridePx =
-    stage === 'bracket-only'
-      ? 8
-      : maxDepth > 0
-        ? LAYOUT.innerLabelWidthPx + LAYOUT.labelInsetPx
-        : labelWidthPx + LAYOUT.labelInsetPx;
+  const unnestedLabelWidthPx = labelWidthFor(stage, spacePx, gapPx);
+  const laneStridePx = laneStrideFor(stage, nested, unnestedLabelWidthPx);
 
-  const labelCharWidthPx = Math.max(
-    5,
-    LAYOUT.labelFontCharWidthPx * (characterWidthPx / LAYOUT.characterWidthPx),
-  );
-  const maxLabelLines: 1 | 2 = stage === 'full' ? 2 : 1;
+  const labelMaxLines: 0 | 1 | 2 =
+    stage === 'full' ? 2 : stage === 'truncate' ? 1 : 0;
 
-  const blocks = input.blocks.map((block) => {
+  const blocks = extents.map((block) => {
     const lane = maxDepth - block.depth;
     const barXPx = longestLinePx + gapPx + lane * laneStridePx;
-    const nested = maxDepth > 0;
-    const width =
+    const labelWidthPx =
       stage === 'bracket-only'
         ? 0
         : nested
           ? lane === 0
             ? LAYOUT.innerLabelWidthPx
             : LAYOUT.outerLabelWidthPx
-          : labelWidthPx;
-    const labelLines =
-      stage === 'bracket-only' || width === 0
-        ? []
-        : wrapLabel(block.description, width, labelCharWidthPx, maxLabelLines);
-    const span = block.endLine - block.startLine;
-    const labelStartLine = block.startLine + Math.floor(span / 2);
+          : unnestedLabelWidthPx;
 
     return {
       id: block.id,
@@ -231,12 +199,12 @@ export function computeLayout(input: LayoutInput): LayoutResult {
       lane,
       barXPx,
       labelXPx: barXPx + LAYOUT.labelInsetPx,
-      labelWidthPx: width,
-      armStartFirstPx: block.firstLineChars * characterWidthPx + LAYOUT.armInsetPx,
-      armStartLastPx: block.lastLineChars * characterWidthPx + LAYOUT.armInsetPx,
-      description: block.description,
-      labelLines,
-      labelStartLine,
+      labelWidthPx,
+      armStartFirstPx:
+        lineChars(input.lineCharCounts, block.startLine) * characterWidthPx + LAYOUT.armInsetPx,
+      armStartLastPx:
+        lineChars(input.lineCharCounts, block.endLine) * characterWidthPx + LAYOUT.armInsetPx,
+      labelCenterLine: (block.startLine + block.endLine) / 2,
     };
   });
 
@@ -248,24 +216,38 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     laneStridePx,
     washClipPx: longestLinePx + LAYOUT.washClipPastLinePx,
     maxDepth,
+    labelMaxLines,
     blocks,
   };
 }
 
-function labelWidthFor(
+function lineChars(lineCharCounts: readonly number[] | undefined, line: number): number {
+  if (!lineCharCounts || line < 0 || line >= lineCharCounts.length) {
+    return 0;
+  }
+  return lineCharCounts[line] ?? 0;
+}
+
+function laneStrideFor(
   stage: LayoutStage,
-  spacePx: number,
-  gapPx: number,
-  maxDepth: number,
+  nested: boolean,
+  unnestedLabelWidthPx: number,
 ): number {
+  if (!nested) {
+    return unnestedLabelWidthPx + LAYOUT.labelInsetPx;
+  }
+  if (stage === 'bracket-only') {
+    return LAYOUT.bracketOnlyLaneStridePx;
+  }
+  return LAYOUT.innerLabelWidthPx;
+}
+
+function labelWidthFor(stage: LayoutStage, spacePx: number, gapPx: number): number {
   if (stage === 'bracket-only') {
     return 0;
   }
   const budget = Math.max(0, spacePx - gapPx);
   if (stage === 'full') {
-    if (maxDepth > 0) {
-      return LAYOUT.innerLabelWidthPx;
-    }
     return clamp(budget, LAYOUT.innerLabelWidthPx, LAYOUT.maxLabelWidthPx);
   }
   return clamp(budget, LAYOUT.minLabelWidthPx, LAYOUT.innerLabelWidthPx);
@@ -276,21 +258,13 @@ function bracketOnlyGap(
   longestLinePx: number,
   editorWidthPx: number,
   gutterPx: number,
+  rightPadPx: number,
 ): number {
   if (spacePx >= LAYOUT.bracketOnlyGapPx) {
     return LAYOUT.bracketOnlyGapPx;
   }
-  const flushRightX = editorWidthPx - gutterPx - LAYOUT.rightPadPx;
+  const flushRightX = editorWidthPx - gutterPx - rightPadPx;
   return Math.max(0, flushRightX - longestLinePx);
-}
-
-function lastBreak(text: string, maxChars: number): number {
-  const window = text.slice(0, maxChars);
-  const space = window.lastIndexOf(' ');
-  if (space >= Math.floor(maxChars * 0.4)) {
-    return space;
-  }
-  return maxChars;
 }
 
 function clamp(value: number, min: number, max: number): number {
