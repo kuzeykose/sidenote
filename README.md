@@ -9,6 +9,7 @@ This repository is in early scaffolding. Product docs, settings, rendering, and 
 ```bash
 npm install
 npm run compile
+npm run lint
 npm test
 npm run test:integration
 ```

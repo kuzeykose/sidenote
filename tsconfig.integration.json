@@ -1,15 +1,10 @@
 {
+  "extends": "./tsconfig.json",
   "compilerOptions": {
-    "module": "Node16",
-    "target": "ES2022",
-    "lib": ["ES2022"],
-    "types": ["node", "mocha"],
-    "sourceMap": true,
     "rootDir": ".",
     "outDir": "out",
-    "strict": true,
-    "skipLibCheck": true,
-    "moduleResolution": "Node16"
+    "noEmit": false,
+    "types": ["node", "mocha"]
   },
-  "include": ["src/blocks/**/*.ts", "test/integration/**/*.ts"]
+  "include": ["src/blocks", "test/integration"]
 }
