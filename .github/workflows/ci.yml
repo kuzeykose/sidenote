@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run check-types
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Integration tests
+        run: xvfb-run -a npm run test:integration
+
+      - name: Package vsix
+        run: npm run vsix
+
+      - name: Upload vsix
+        uses: actions/upload-artifact@v7
+        with:
+          name: sidenote-vsix
+          path: '*.vsix'
+          if-no-files-found: error
