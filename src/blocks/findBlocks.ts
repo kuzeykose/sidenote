@@ -100,7 +100,9 @@ export async function findBlocks(
   const fileName = fileNameOf(document);
 
   if (isHclLanguage(languageId, fileName)) {
-    const hclBlocks = blocksFromHcl(text, languageId || 'terraform');
+    const hclLanguageId =
+      languageId === '' || languageId === 'plaintext' ? 'terraform' : languageId;
+    const hclBlocks = blocksFromHcl(text, hclLanguageId);
     if (hclBlocks.length > 0) {
       return hclBlocks;
     }
@@ -162,14 +164,23 @@ function normalizeSymbols(symbols: readonly SymbolLike[]): InternalSymbol[] {
   if (symbols.length === 0) {
     return [];
   }
+  // Live `DocumentSymbol` instances also carry `location` (VS Code 1.149).
+  // Prefer the hierarchical `children` tree whenever it is present.
+  if (symbols.some(isDocumentSymbol)) {
+    return (symbols as DocumentSymbolLike[]).map(fromDocumentSymbol);
+  }
   if (symbols.every(isSymbolInformation)) {
     return nestFlatSymbols(symbols);
   }
   return (symbols as DocumentSymbolLike[]).map(fromDocumentSymbol);
 }
 
+function isDocumentSymbol(symbol: SymbolLike): symbol is DocumentSymbolLike {
+  return Array.isArray((symbol as DocumentSymbolLike).children) && 'range' in symbol;
+}
+
 function isSymbolInformation(symbol: SymbolLike): symbol is SymbolInformationLike {
-  return 'location' in symbol;
+  return 'location' in symbol && !isDocumentSymbol(symbol);
 }
 
 function fromDocumentSymbol(symbol: DocumentSymbolLike): InternalSymbol {

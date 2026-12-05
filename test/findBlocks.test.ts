@@ -205,9 +205,14 @@ describe('findBlocks — Terraform fixtures (HCL fallback)', () => {
     ]);
   });
 
-  it('recognizes terraform from a .tf filename when languageId is empty', async () => {
-    const blocks = await findBlocks(doc(main, '', { fsPath: '/tmp/main.tf' }), { symbols: [] });
-    expect(paths(blocks)).toHaveLength(3);
+  it('recognizes terraform from a .tf filename when languageId is empty or plaintext', async () => {
+    const unnamed = await findBlocks(doc(main, '', { fsPath: '/tmp/main.tf' }), { symbols: [] });
+    expect(paths(unnamed)).toHaveLength(3);
+    expect(unnamed.every((block) => block.languageId === 'terraform')).toBe(true);
+
+    const plaintext = await findBlocks(doc(main, 'plaintext', { fsPath: '/tmp/main.tf' }), { symbols: [] });
+    expect(paths(plaintext)).toHaveLength(3);
+    expect(plaintext.every((block) => block.languageId === 'terraform')).toBe(true);
   });
 
   it('prefers HCL over a coarse terraform symbol tree so nested dynamic extents are kept', async () => {
@@ -335,6 +340,47 @@ describe('findBlocks — fake document symbol trees', () => {
     expect(blocks[0].children[0].children[0].depth).toBe(2);
     expect(blocks[0].kind).toBe('class');
     expect(blocks[0].children[0].kind).toBe('method');
+  });
+
+  it('keeps nested DocumentSymbol children even when VS Code also sets location', () => {
+    const text = [
+      'class OrderService {',
+      '  processOrder() {',
+      '    function applyDiscount() {}',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    const tree = [
+      {
+        name: 'OrderService',
+        kind: SymbolKind.Class,
+        range: { start: { line: 0, character: 0 }, end: { line: 4, character: 1 } },
+        location: { range: { start: { line: 0, character: 6 }, end: { line: 0, character: 18 } } },
+        children: [
+          {
+            name: 'processOrder',
+            kind: SymbolKind.Method,
+            range: { start: { line: 1, character: 2 }, end: { line: 3, character: 3 } },
+            location: { range: { start: { line: 1, character: 2 }, end: { line: 1, character: 14 } } },
+            children: [
+              {
+                name: 'applyDiscount',
+                kind: SymbolKind.Function,
+                range: { start: { line: 2, character: 4 }, end: { line: 2, character: 32 } },
+                location: { range: { start: { line: 2, character: 13 }, end: { line: 2, character: 26 } } },
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(paths(blocksFromSymbols(tree, text, 'typescript'))).toEqual([
+      'OrderService',
+      'OrderService/processOrder',
+      'OrderService/processOrder/applyDiscount',
+    ]);
   });
 
   it('rebuilds nesting from a flat SymbolInformation list by range containment', () => {
