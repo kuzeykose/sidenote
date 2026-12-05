@@ -9,12 +9,14 @@ export const SPIKE_FIXTURE_MARK = 'Sidenote rendering spike fixture';
 
 export const SPIKE_FIXTURE_SOURCE = `/**
  * ${SPIKE_FIXTURE_MARK}.
- * Nested blocks: processOrder contains applyDiscount and charge;
+ * Nested processOrder > applyDiscount, charge;
  * listOrders is a same-depth sibling.
  */
 
 export function processOrder(order: Order): Receipt {
-  const items = order.items.filter((item) => item.qty > 0);
+  const items = order.items.filter((item) => {
+    return item.qty > 0;
+  });
 
   function applyDiscount(total: number): number {
     if (order.coupon) {
@@ -27,8 +29,10 @@ export function processOrder(order: Order): Receipt {
     return gateway.charge(order.customerId, total);
   }
 
-  const discounted = applyDiscount(items.reduce((sum, item) => sum + item.price * item.qty, 0));
-  return charge(discounted);
+  const subtotal = items.reduce((sum, item) => {
+    return sum + item.price * item.qty;
+  }, 0);
+  return charge(applyDiscount(subtotal));
 }
 
 export function listOrders(customerId: string): Order[] {
@@ -43,8 +47,12 @@ export interface Order {
 
 type Receipt = { ok: true };
 
-declare const gateway: { charge(id: string, total: number): Receipt };
-declare const db: { orders: { findMany(query: unknown): Order[] } };
+declare const gateway: {
+  charge(id: string, total: number): Receipt;
+};
+declare const db: {
+  orders: { findMany(query: unknown): Order[] };
+};
 `;
 
 export const SPIKE_BLOCK_SPECS: SpikeBlockSpec[] = [

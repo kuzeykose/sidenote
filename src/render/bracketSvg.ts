@@ -255,7 +255,7 @@ function roleFor(block: LaidOutBlock, line: number): BracketRole {
 }
 
 function estimateTextWidth(text: string): number {
-  return text.length * 6.2;
+  return text.length * LAYOUT.labelFontCharWidthPx;
 }
 
 function escapeXml(text: string): string {

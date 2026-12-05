@@ -17,6 +17,8 @@ export const LAYOUT = {
   maxLabelWidthPx: 280,
   innerLabelWidthPx: 200,
   outerLabelWidthPx: 236,
+  /** 12px italic sans, matched to Host overflow vs a 200px label box. */
+  labelFontCharWidthPx: 6.2,
   fullGapPx: 36,
   bracketOnlyGapPx: 16,
   labelInsetPx: 14,
@@ -46,6 +48,8 @@ export interface LayoutInput {
   longestLineChars: number;
   characterWidthPx?: number;
   rightPadPx?: number;
+  /** When set, skip the space-based Full/Truncate/Bracket-only table. */
+  stageOverride?: LayoutStage;
   blocks: LayoutBlockInput[];
 }
 
@@ -178,7 +182,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     characterWidthPx,
     rightPadPx,
   });
-  const stage = stageForSpace(spacePx);
+  const stage = input.stageOverride ?? stageForSpace(spacePx);
   const maxDepth = input.blocks.reduce((max, block) => Math.max(max, block.depth), 0);
 
   const gapPx =
@@ -191,10 +195,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     stage === 'bracket-only'
       ? 8
       : maxDepth > 0
-        ? LAYOUT.innerLabelWidthPx
+        ? LAYOUT.innerLabelWidthPx + LAYOUT.labelInsetPx
         : labelWidthPx + LAYOUT.labelInsetPx;
 
-  const labelCharWidthPx = Math.max(5, characterWidthPx * (12 / 14) * 0.55);
+  const labelCharWidthPx = Math.max(
+    5,
+    LAYOUT.labelFontCharWidthPx * (characterWidthPx / LAYOUT.characterWidthPx),
+  );
   const maxLabelLines: 1 | 2 = stage === 'full' ? 2 : 1;
 
   const blocks = input.blocks.map((block) => {

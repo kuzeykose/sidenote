@@ -25,7 +25,57 @@ Press **F5** (`Run Extension`), then Command Palette → **Sidenote: Spike: rend
 
 Assumed pane width is **injected**. The public API cannot read editor pixels (see below). Measurements the host *can* see are logged to the **Sidenote Spike** output channel.
 
-This environment has no VS Code UI, so the Extension Development Host was **not** opened here. Layout math, SVG payloads, hover markdown, and fixture nesting are covered by Vitest. Pixel alignment, word wrap, folding, minimap, and theme contrast still need a human pass in the Development Host.
+## Host verification (this VM)
+
+VS Code Linux x64 was launched as an Extension Development Host on `DISPLAY=:1`:
+
+```text
+code --no-sandbox --disable-dev-shm-usage --disable-gpu
+  --user-data-dir=/tmp/vscode-sidenote-profile
+  --extensionDevelopmentPath=/agent/repos/sidenote
+  /agent/repos/sidenote/fixtures/spike-nested.ts
+```
+
+`--disable-dev-shm-usage` is required here: Chromium in this VM otherwise dies on `/dev/shm` (exit 5). Command Palette → **Sidenote: Spike: render right-margin prototype**.
+
+### What the host actually draws
+
+- **Brackets and nested lanes work.** SVG `after` decorations paint staggered `]`-style outlines in the right margin: outer lane `processOrder` / `listOrders`, inner lane `applyDiscount` / `charge`. Arms start ~10px after each end line; the vertical sits after the longest line. They look like nested block outlines, not a far-right hairline.
+- **Descriptions (labels) only appear when the computed stage is Full or Truncate.** They are SVG `<text>` to the right of the bar, italic, muted. They are **not** Inter 12/16 and they are **not** the editor font.
+- **Hover works on the decoration** (end of line / bracket), as VS Code’s markdown widget. It is **not** the 340px S3 card. Full/Truncate include **Regenerate** / **Copy** command links (Copy wrote the clipboard and toasted `Sidenote spike: copied description.`). Bracket-only is the one-line summary with no actions. A single `\n` in the markdown body collapsed to a space in the Host; the builder now uses blank lines so the 2–3 detail sentences are separate paragraphs.
+- **Unicode after-text** draws box-drawing (`┐ │ ┘`) in the editor font, cell-aligned — a comparison, not Layout A.
+- **Inlay hints** inject the summary after `{` on the first line of each block. They sit **in the text**, push layout, and are the wrong primitive.
+- **No editor pixel width.** The Sidenote Spike channel logs `editor pixel width: NOT AVAILABLE (microsoft/vscode#211579)` and `vscode.getEditorLayout` group sizes. Narrow vs wide in the host is a window-size check only; Full / Truncate / Bracket-only still come from the injected 830 / 760 / 626 mock widths.
+- Copilot Chat, if left open, covers the right margin. Hide it (and the sidebar / panel) when judging labels.
+
+### Bug found on the first Host pass (fixed in this PR)
+
+Picking **Full stage** still logged `stage=bracket-only` and drew **no labels**. Hover was the one-line summary with no Regenerate/Copy. Cause: the fixture’s longest line was 96 characters (`items.reduce(...)` plus 70-char `declare` lines), so `space` at the injected 830px was **negative** and `stageForSpace` silently demoted Full/Truncate to Bracket-only. The QuickPick was lying.
+
+Fix:
+
+1. `LayoutInput.stageOverride` — the spike command forces the picked stage so Full/Truncate are not demoted by a long line. Product #10/#11 should still use the space table; this override is a spike demonstration lever.
+2. The fixture longest line is now 57 characters, matching the notes table, so mock 830px is actually Full (`space ≈ 251.2`) even without the override.
+
+### Second Host pass (after the fix)
+
+Maximized editor, sidebar and panel hidden. Full stage toast/log: `stage=full · 24 line decorations · longestLineChars=57`.
+
+- Inner labels: “Applies the coupon percent when one is present.” / “Sends the discounted total to the payment gateway.”
+- Outer labels: “Takes an order, discounts it, and charges the customer.” / “Loads every stored order for this customer id.”
+- Hover on the applyDiscount bracket: coupon-math detail plus **Regenerate · Copy**.
+- Narrow ~700px window, Bracket-only: nested brackets, no labels, one-line hover, log `stage=bracket-only`.
+
+On that first successful Full screenshot the **outer processOrder bar cut through the inner applyDiscount / charge text**. Two implementation bugs, not a notes change:
+
+1. Nested `laneStride` was `innerLabelWidthPx` (200) while labels start `labelInsetPx` (14) after the bar, so the next bar sat 14px inside the inner label box.
+2. `wrapLabel` used ~3.96px/ch (`0.55 ×` scaled mono) but the SVG draws at ~6.2px/ch, so wrapped lines were too long and overflowed into the outer vertical.
+
+`laneStride` is now `innerLabelWidthPx + labelInsetPx` for nested Full, and wrap uses `LAYOUT.labelFontCharWidthPx` (6.2). Inner labels must end at or before the next bar. A third Host pass confirmed the outer vertical sits a few pixels to the right of “when” / “to”; it no longer cuts the text.
+
+Hover only appears on the `after` decoration (bracket / line-end). Hovering the identifier still shows the TypeScript hover.
+
+Word wrap, folding, minimap, and light-theme contrast were not re-tested beyond the wide/narrow screenshots in this pass.
 
 What the decoration SVG actually encodes (same builder as `after.contentIconPath`, **not** a VS Code screenshot):
 
@@ -113,7 +163,7 @@ Official: [Commands guide](https://code.visualstudio.com/api/extension-guides/co
 
 What we can do:
 
-- Full / Truncate: 2–3 lines of detail plus `[Regenerate](command:…)` and `[Copy](command:…)` with `isTrusted.enabledCommands`
+- Full / Truncate: 2–3 **paragraphs** of detail (blank lines; a single `\n` becomes a space in the widget) plus `[Regenerate](command:…)` and `[Copy](command:…)` with `isTrusted.enabledCommands`
 - Bracket-only: the one-line summary and **no** action links (`S-narrow.png` right pane)
 
 What we cannot do:
@@ -165,7 +215,7 @@ Legend: **yes** = official API can express it; **approx** = same primitive, visi
 
 ## Edge behavior (expected of decorations)
 
-These were reasoned from the API and from how `after` attachments work in the editor. They were **not** screenshot-verified in a Development Host in this run.
+These were reasoned from the API and from how `after` attachments work in the editor. Wide and narrow Host screenshots confirmed brackets, nested lanes, hover, Unicode after-text, and inlay-in-the-text. Labels were missing until the Full-stage demotion bug above was fixed.
 
 - **Long lines.** The shared column is after the longest line, so a 200-character line pushes every bracket off-screen until you scroll horizontally. That matches the notes, not a viewport-right pin.
 - **Word wrap.** `after` sits at the end of the last wrapped segment of the model line. Lanes will not stay in a column. Treat wrap-on as a known miss for #11 (or document “Sidenote expects wrap off”).
@@ -193,7 +243,7 @@ Do not rename the module or switch to B/C in this issue. #11 should implement La
 ### #10 Compute Layout A and narrow-mode stages
 
 - Keep `layout.ts` **vscode-free** and take `editorWidthPx`, `characterWidthPx`, and `gutterPx` as inputs. The spike already encodes the notes formula and the 830 / 760 / 626 table in tests.
-- Do not invent a different threshold table. Nested Full on a real 830px pane does **not** fit inner 200 + outer 236 + 36 gap (~472px needed vs ~251px `space`). That is a notes vs pane-size tension; do not silently drop a lane.
+- Do not invent a different threshold table. Nested Full on a real 830px pane does **not** fit inner 200 + outer 236 + 36 gap + 14 inset (~486px needed vs ~251px `space`). That is a notes vs pane-size tension; do not silently drop a lane. The Host still draws both lanes; inner text used to collide with the outer bar until stride included the 14px inset.
 - Same-depth bars share x; innermost depth is lane 0 (36px after the longest line when `maxDepth > 0`). Matching S2’s *two* lanes for module + sg + ingress + egress is a **depth policy** for findBlocks (#6) as much as it is layout: four blocks in two depths, not three.
 - How the running extension obtains `editorWidthPx` is an Open question. Do not fake it inside `layout.ts`.
 

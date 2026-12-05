@@ -76,11 +76,11 @@ describe('hover markdown', () => {
   it('includes command URIs for Full/Truncate and omits them in Bracket-only', () => {
     const withActions = buildHoverMarkdown({
       summary: 'one-liner',
-      detail: 'longer detail',
+      detail: 'longer detail\npercent is 0–100.\nInputs: total.',
       showActions: true,
       blockId: 'applyDiscount',
     });
-    expect(withActions).toContain('longer detail');
+    expect(withActions).toContain('longer detail\n\npercent is 0–100.\n\nInputs: total.');
     expect(withActions).toContain(`command:${SPIKE_REGENERATE_COMMAND}?`);
     expect(withActions).toContain(`command:${SPIKE_COPY_COMMAND}?`);
 

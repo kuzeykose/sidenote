@@ -29,12 +29,21 @@ export function buildHoverMarkdown(input: HoverInput): string {
     ]),
   );
 
-  const body = input.detail.trim() || input.summary;
+  const body = markdownParagraphs(input.detail.trim() || input.summary);
   return [
     body,
     '',
     `[Regenerate](command:${SPIKE_REGENERATE_COMMAND}?${args}) · [Copy](command:${SPIKE_COPY_COMMAND}?${args})`,
   ].join('\n');
+}
+
+/** VS Code markdown hovers treat a single `\n` as a space. */
+function markdownParagraphs(text: string): string {
+  return text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** Architecture stub from #1. Margin hovers attach via DecorationOptions.hoverMessage. */

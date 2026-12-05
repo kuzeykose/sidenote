@@ -159,8 +159,26 @@ describe('computeLayout', () => {
     expect(outer[0]?.lane).toBe(1);
     expect(inner[0]?.labelWidthPx).toBe(LAYOUT.innerLabelWidthPx);
     expect(outer[0]?.labelWidthPx).toBe(LAYOUT.outerLabelWidthPx);
-    expect(outer[0]?.barXPx - inner[0]!.barXPx).toBe(LAYOUT.innerLabelWidthPx);
+    expect(outer[0]?.barXPx - inner[0]!.barXPx).toBe(
+      LAYOUT.innerLabelWidthPx + LAYOUT.labelInsetPx,
+    );
     expect(inner[0]?.labelXPx - inner[0]!.barXPx).toBe(LAYOUT.labelInsetPx);
+    expect(inner[0]!.labelXPx + inner[0]!.labelWidthPx).toBeLessThanOrEqual(
+      outer[0]!.barXPx,
+    );
+  });
+
+  it('stageOverride draws Full labels even when space is negative', () => {
+    const layout = computeLayout({
+      editorWidthPx: LAYOUT.mockFullEditorWidthPx,
+      longestLineChars: 96,
+      stageOverride: 'full',
+      blocks: unnested,
+    });
+    expect(layout.stage).toBe('full');
+    expect(layout.spacePx).toBeLessThan(0);
+    expect(layout.blocks[0]?.labelLines.length).toBeGreaterThan(0);
+    expect(layout.gapPx).toBe(36);
   });
 
   it('does not depend on vscode', () => {
@@ -195,6 +213,21 @@ describe('spike fixture', () => {
   it('keeps fixtures/spike-nested.ts in sync with the embedded source', () => {
     const onDisk = readFileSync(join(root, 'fixtures/spike-nested.ts'), 'utf8');
     expect(onDisk).toBe(SPIKE_FIXTURE_SOURCE);
+  });
+
+  it('keeps the longest line short enough that mock 830px is Full', () => {
+    const longest = Math.max(
+      ...SPIKE_FIXTURE_SOURCE.split('\n').map((line) => line.length),
+    );
+    expect(longest).toBeLessThanOrEqual(LAYOUT.mockLongestLineChars);
+    expect(
+      stageForSpace(
+        availableSpacePx({
+          editorWidthPx: LAYOUT.mockFullEditorWidthPx,
+          longestLineChars: longest,
+        }),
+      ),
+    ).toBe('full');
   });
 
   it('locates nested processOrder / applyDiscount / charge plus sibling listOrders', () => {

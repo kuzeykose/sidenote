@@ -108,10 +108,12 @@ export async function runSpike(
 
   const metrics = editorMetrics(editor);
   const editorWidthPx = widthForMode(mode);
+  const stageOverride = stageForMode(mode);
   const layout = computeLayout({
     editorWidthPx,
     longestLineChars: Math.max(...metrics.lineChars, 1),
     characterWidthPx: metrics.characterWidthPx,
+    stageOverride,
     blocks: toLayoutBlocks(blocks),
   });
 
@@ -192,6 +194,17 @@ async function openFixture(context: vscode.ExtensionContext): Promise<vscode.Tex
     content: SPIKE_FIXTURE_SOURCE,
   });
   return vscode.window.showTextDocument(document);
+}
+
+function stageForMode(mode: SpikeMode): LayoutStage {
+  switch (mode) {
+    case 'truncate':
+      return 'truncate';
+    case 'bracket-only':
+      return 'bracket-only';
+    default:
+      return 'full';
+  }
 }
 
 function widthForMode(mode: SpikeMode): number {
