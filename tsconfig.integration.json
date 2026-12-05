@@ -3,10 +3,10 @@
   "compilerOptions": {
     "module": "commonjs",
     "moduleResolution": "node",
-    "rootDir": "test/integration",
-    "outDir": "out/test/integration",
+    "rootDir": ".",
+    "outDir": "out",
     "noEmit": false,
     "types": ["node", "mocha"]
   },
-  "include": ["test/integration"]
+  "include": ["src/blocks", "test/integration"]
 }

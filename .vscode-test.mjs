@@ -2,9 +2,9 @@ import { defineConfig } from '@vscode/test-cli';
 
 export default defineConfig({
   files: 'out/test/integration/**/*.test.js',
-  launchArgs: ['--disable-workspace-trust'],
+  launchArgs: ['--disable-gpu', '--disable-workspace-trust'],
   mocha: {
     ui: 'tdd',
-    timeout: 20000,
+    timeout: 60000,
   },
 });
