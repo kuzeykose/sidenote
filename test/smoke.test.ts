@@ -48,6 +48,9 @@ describe('scaffold', () => {
     expect(existsSync(join(root, 'test'))).toBe(true);
     expect(existsSync(join(root, 'fixtures'))).toBe(true);
     expect(existsSync(join(root, 'docs/mocks'))).toBe(true);
+    expect(existsSync(join(root, 'docs/spikes/right-margin-rendering.md'))).toBe(true);
+    expect(existsSync(join(root, 'docs/spikes/geometry-preview.svg'))).toBe(true);
+    expect(existsSync(join(root, 'fixtures/spike-nested.ts'))).toBe(true);
   });
 
   it('exports stub modules so they cannot be deleted unnoticed', () => {
@@ -81,6 +84,8 @@ describe('scaffold', () => {
       'sidenote.explainSelection',
       'sidenote.setApiKey',
       'sidenote.clearCache',
+      'sidenote.spikeRender',
+      'sidenote.spikeClear',
     ]);
   });
 });
