@@ -9,6 +9,7 @@ import {
   initializeCache,
   lookup,
   write,
+  type CachedDescription,
   type WorkspaceStateLike,
 } from '../src/cache/store';
 import { clearCache } from '../src/commands';
@@ -84,17 +85,25 @@ function sampleBlock(overrides: Partial<HashableBlock> = {}): HashableBlock {
   };
 }
 
+function desc(label: string, detail = ''): CachedDescription {
+  return { label, detail };
+}
+
 describe('explanation cache (workspaceState)', () => {
   it('reads back a written hash after a simulated workspaceState reload', async () => {
     const state = new MemoryMemento();
     const hash = hashBlock(sampleBlock());
+    const stored = desc(
+      'Creates the S3 bucket that stores deploy artifacts.',
+      'Private artifact bucket for this account.\nTagged Name=deploys.',
+    );
 
-    await write(hash, 'S3 bucket for deploy artifacts.', state);
-    expect(lookup(hash, state)).toBe('S3 bucket for deploy artifacts.');
+    await write(hash, stored, state);
+    expect(lookup(hash, state)).toEqual(stored);
 
     const reloaded = state.reload();
     expect(reloaded).not.toBe(state);
-    expect(lookup(hash, reloaded)).toBe('S3 bucket for deploy artifacts.');
+    expect(lookup(hash, reloaded)).toEqual(stored);
   });
 
   it('returns no description on a miss, without throwing', () => {
@@ -119,6 +128,42 @@ describe('explanation cache (workspaceState)', () => {
     expect(lookup(hash, state)).toBeUndefined();
   });
 
+  it('treats a legacy plain string as { label, detail: "" }', async () => {
+    const state = new MemoryMemento();
+    const hash = hashBlock(sampleBlock());
+
+    await state.update(CACHE_STATE_KEY, { [hash]: 'S3 bucket for deploy artifacts.' });
+    expect(lookup(hash, state)).toEqual(desc('S3 bucket for deploy artifacts.'));
+    expect(lookup(hash, state.reload())).toEqual(desc('S3 bucket for deploy artifacts.'));
+  });
+
+  it('defaults a missing detail field to an empty string', async () => {
+    const state = new MemoryMemento();
+    const hash = hashBlock(sampleBlock());
+
+    await state.update(CACHE_STATE_KEY, { [hash]: { label: 'Bucket for deploys.' } });
+    expect(lookup(hash, state)).toEqual(desc('Bucket for deploys.'));
+  });
+
+  it('persists only label and detail when write is given BlockDescription-shaped input', async () => {
+    const state = new MemoryMemento();
+    const hash = hashBlock(sampleBlock());
+    const fromBatch = {
+      id: hash,
+      label: 'Creates the S3 bucket that stores deploy artifacts.',
+      detail: 'Private artifact bucket for this account.',
+    };
+
+    await write(hash, fromBatch, state);
+
+    expect(lookup(hash, state)).toEqual({
+      label: fromBatch.label,
+      detail: fromBatch.detail,
+    });
+    expect(lookup(hash, state)).not.toHaveProperty('id');
+    expect(JSON.stringify(state.data.get(CACHE_STATE_KEY))).not.toContain('"id"');
+  });
+
   it('replaces a previous description for the same hash and leaves others alone', async () => {
     const state = new MemoryMemento();
     const bucket = hashBlock(sampleBlock());
@@ -129,12 +174,12 @@ describe('explanation cache (workspaceState)', () => {
       }),
     );
 
-    await write(bucket, 'first', state);
-    await write(variable, 'env list', state);
-    await write(bucket, 'updated', state);
+    await write(bucket, desc('first'), state);
+    await write(variable, desc('env list', 'Shared env list.'), state);
+    await write(bucket, desc('updated', 'Replaced label.'), state);
 
-    expect(lookup(bucket, state)).toBe('updated');
-    expect(lookup(variable, state)).toBe('env list');
+    expect(lookup(bucket, state)).toEqual(desc('updated', 'Replaced label.'));
+    expect(lookup(variable, state)).toEqual(desc('env list', 'Shared env list.'));
   });
 
   it('scopes entries by fileKey so identical source in two files does not share a slot', async () => {
@@ -145,20 +190,20 @@ describe('explanation cache (workspaceState)', () => {
 
     expect(main).not.toBe(prod);
 
-    await write(main, 'bucket in main.tf', state);
-    expect(lookup(main, state)).toBe('bucket in main.tf');
+    await write(main, desc('bucket in main.tf'), state);
+    expect(lookup(main, state)).toEqual(desc('bucket in main.tf'));
     expect(lookup(prod, state)).toBeUndefined();
 
-    await write(prod, 'bucket in prod.tf', state);
-    expect(lookup(main, state)).toBe('bucket in main.tf');
-    expect(lookup(prod, state)).toBe('bucket in prod.tf');
+    await write(prod, desc('bucket in prod.tf', 'Prod replica.'), state);
+    expect(lookup(main, state)).toEqual(desc('bucket in main.tf'));
+    expect(lookup(prod, state)).toEqual(desc('bucket in prod.tf', 'Prod replica.'));
   });
 
   it('persists under one workspaceState key and never writes globalState or secrets', async () => {
     const state = new MemoryMemento();
     const hash = hashBlock(sampleBlock());
 
-    await write(hash, 'S3 bucket for deploys.', state);
+    await write(hash, desc('S3 bucket for deploys.', 'Private artifact bucket.'), state);
 
     expect([...state.data.keys()]).toEqual([CACHE_STATE_KEY]);
     expect(state.ops.filter((op) => op.op === 'update').every((op) => op.key === CACHE_STATE_KEY)).toBe(
@@ -175,7 +220,7 @@ describe('clear cache', () => {
     const hash = hashBlock(sampleBlock());
 
     await writeApiKey(secrets, 'openai', 'sk-keep-this-key');
-    await write(hash, 'S3 bucket for deploys.', state);
+    await write(hash, desc('S3 bucket for deploys.'), state);
 
     const deleteSpy = vi.spyOn(secrets, 'delete');
     await clear(state);
@@ -194,7 +239,7 @@ describe('clear cache', () => {
 
     initializeCache(state);
     await writeApiKey(secrets, 'anthropic', 'sk-ant-keep');
-    await write(hash, 'cached label');
+    await write(hash, desc('cached label'));
 
     const deleteSpy = vi.spyOn(secrets, 'delete');
     await clearCache();
@@ -213,8 +258,8 @@ describe('initializeCache', () => {
     initializeCache(state);
 
     expect(lookup(hash)).toBeUndefined();
-    await write(hash, 'bound write');
-    expect(lookup(hash)).toBe('bound write');
+    await write(hash, desc('bound write', 'Hover detail.'));
+    expect(lookup(hash)).toEqual(desc('bound write', 'Hover detail.'));
     await clear();
     expect(lookup(hash)).toBeUndefined();
   });
