@@ -15,7 +15,8 @@ import {
 import { createAnthropicProvider } from './llm/anthropic';
 import { createClaudeCodeProvider } from './llm/claudeCode';
 import { createOpenAIProvider } from './llm/openai';
-import { buildPrompt } from './llm/prompt';
+import { describeUncachedBlocks } from './llm/batch';
+import { buildPrompt, parseBlockResponse } from './llm/prompt';
 import { getProvider } from './llm/provider';
 import { renderDecorations } from './render/decorations';
 import { registerHover } from './render/hover';
@@ -34,6 +35,8 @@ export const architectureModules = {
   createClaudeCodeProvider,
   createOpenAIProvider,
   buildPrompt,
+  parseBlockResponse,
+  describeUncachedBlocks,
   getProvider,
   renderDecorations,
   registerHover,
