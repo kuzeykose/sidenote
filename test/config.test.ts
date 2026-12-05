@@ -4,11 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   apiKeySecretId,
+  CLAUDE_CODE_NO_API_KEY_MESSAGE,
+  DEFAULT_CLAUDE_CODE_PATH,
+  DEFAULT_PROVIDER,
   deleteApiKey,
   getApiKey,
   getConfig,
   initializeConfig,
+  KEY_BASED_PROVIDER_IDS,
   PROVIDER_IDS,
+  providerNeedsApiKey,
   readApiKey,
   readSettings,
   setOrClearApiKey,
@@ -71,22 +76,30 @@ describe('contributed settings', () => {
     contributes: {
       configuration: {
         title: string;
-        properties: Record<string, { type: string; enum?: string[]; default?: unknown }>;
+        properties: Record<
+          string,
+          { type: string; enum?: string[]; enumDescriptions?: string[]; default?: unknown; description?: string }
+        >;
       };
       commands: { command: string; title: string; category: string }[];
     };
   };
 
-  it('shows provider, model, and compatible base URL under a Sidenote section', () => {
+  it('shows provider, model, compatible base URL, and Claude Code path under a Sidenote section', () => {
     expect(pkg.contributes.configuration.title).toBe('Sidenote');
     expect(pkg.contributes.configuration.properties['sidenote.provider']?.enum).toEqual([
+      'claude-code',
       'openai',
       'anthropic',
       'openai-compatible',
     ]);
-    expect(pkg.contributes.configuration.properties['sidenote.provider']?.default).toBe('openai');
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.default).toBe('claude-code');
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.enumDescriptions?.[0]).toMatch(
+      /Claude subscription/i,
+    );
     expect(pkg.contributes.configuration.properties['sidenote.model']?.type).toBe('string');
     expect(pkg.contributes.configuration.properties['sidenote.baseUrl']?.type).toBe('string');
+    expect(pkg.contributes.configuration.properties['sidenote.claudeCodePath']?.default).toBe('claude');
   });
 
   it('does not contribute an API key setting', () => {
@@ -117,6 +130,7 @@ describe('readSettings', () => {
       provider: 'anthropic',
       model: 'claude-sonnet-4-5',
       baseUrl: 'https://example.invalid/v1',
+      claudeCodePath: DEFAULT_CLAUDE_CODE_PATH,
     });
     expect(settings).not.toHaveProperty('apiKey');
   });
@@ -127,12 +141,28 @@ describe('readSettings', () => {
         provider: 'not-a-provider',
         model: '  gpt-4.1  ',
         baseUrl: '  http://localhost:11434/v1  ',
+        claudeCodePath: '  /opt/homebrew/bin/claude  ',
       }),
     );
 
-    expect(settings.provider).toBe('openai');
+    expect(settings.provider).toBe('claude-code');
+    expect(settings.provider).toBe(DEFAULT_PROVIDER);
     expect(settings.model).toBe('gpt-4.1');
     expect(settings.baseUrl).toBe('http://localhost:11434/v1');
+    expect(settings.claudeCodePath).toBe('/opt/homebrew/bin/claude');
+  });
+
+  it('defaults an empty Claude Code path to claude', () => {
+    const settings = readSettings(new MemorySettings({ claudeCodePath: '  ' }));
+    expect(settings.claudeCodePath).toBe('claude');
+  });
+});
+
+describe('Claude Code needs no API key', () => {
+  it('treats only key-based providers as needing a stored key', () => {
+    expect(providerNeedsApiKey('claude-code')).toBe(false);
+    expect(KEY_BASED_PROVIDER_IDS.every(providerNeedsApiKey)).toBe(true);
+    expect(CLAUDE_CODE_NO_API_KEY_MESSAGE).toMatch(/no api key is needed/i);
   });
 });
 
@@ -182,6 +212,7 @@ describe('SecretStorage wrapper', () => {
     }
 
     expect([...secrets.data.keys()]).toEqual([
+      'sidenote.apiKey.claude-code',
       'sidenote.apiKey.openai',
       'sidenote.apiKey.anthropic',
       'sidenote.apiKey.openai-compatible',
@@ -285,6 +316,7 @@ describe('initializeConfig', () => {
       provider: 'openai-compatible',
       model: 'llama3.2',
       baseUrl: 'http://localhost:11434/v1',
+      claudeCodePath: 'claude',
     });
     expect(await getApiKey()).toBe('local-key');
     expect(await getApiKey('openai')).toBeUndefined();

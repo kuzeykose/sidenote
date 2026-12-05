@@ -7,6 +7,7 @@ import { hashBlock } from '../src/blocks/hash';
 import { clear, lookup, write } from '../src/cache/store';
 import { getConfig } from '../src/config';
 import { createAnthropicProvider } from '../src/llm/anthropic';
+import { createClaudeCodeProvider } from '../src/llm/claudeCode';
 import { createOpenAIProvider } from '../src/llm/openai';
 import { buildPrompt } from '../src/llm/prompt';
 import { getProvider } from '../src/llm/provider';
@@ -25,6 +26,7 @@ const architectureFiles = [
   'src/llm/provider.ts',
   'src/llm/openai.ts',
   'src/llm/anthropic.ts',
+  'src/llm/claudeCode.ts',
   'src/llm/prompt.ts',
   'src/cache/store.ts',
   'src/render/decorations.ts',
@@ -59,6 +61,7 @@ describe('scaffold', () => {
     expect(typeof getProvider).toBe('function');
     expect(typeof createOpenAIProvider).toBe('function');
     expect(typeof createAnthropicProvider).toBe('function');
+    expect(typeof createClaudeCodeProvider).toBe('function');
     expect(typeof buildPrompt).toBe('function');
     expect(typeof lookup).toBe('function');
     expect(typeof write).toBe('function');

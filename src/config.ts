@@ -1,21 +1,32 @@
 export const CONFIG_SECTION = 'sidenote';
 
-export const PROVIDER_IDS = ['openai', 'anthropic', 'openai-compatible'] as const;
+export const PROVIDER_IDS = ['claude-code', 'openai', 'anthropic', 'openai-compatible'] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
-export const DEFAULT_PROVIDER: ProviderId = 'openai';
+export const DEFAULT_PROVIDER: ProviderId = 'claude-code';
+
+export const DEFAULT_CLAUDE_CODE_PATH = 'claude';
+
+export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'openai-compatible'] as const;
+
+export type KeyBasedProviderId = (typeof KEY_BASED_PROVIDER_IDS)[number];
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
+  'claude-code': 'Claude Code',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   'openai-compatible': 'OpenAI-compatible',
 };
 
+export const CLAUDE_CODE_NO_API_KEY_MESSAGE =
+  'Claude Code uses your Claude subscription through the local CLI. No API key is needed.';
+
 export type SidenoteSettings = {
   provider: ProviderId;
   model: string;
   baseUrl: string;
+  claudeCodePath: string;
 };
 
 /** Subset of `vscode.SecretStorage` used so tests can inject a fake. */
@@ -47,7 +58,11 @@ export function apiKeySecretId(provider: ProviderId): string {
 }
 
 export function isProviderId(value: unknown): value is ProviderId {
-  return value === 'openai' || value === 'anthropic' || value === 'openai-compatible';
+  return typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value);
+}
+
+export function providerNeedsApiKey(provider: ProviderId): boolean {
+  return provider !== 'claude-code';
 }
 
 export function initializeConfig(input: {
@@ -59,10 +74,12 @@ export function initializeConfig(input: {
 }
 
 export function readSettings(section: SettingsReader): SidenoteSettings {
+  const claudeCodePath = parseString(section.get('claudeCodePath'));
   return {
     provider: parseProvider(section.get('provider')),
     model: parseString(section.get('model')),
     baseUrl: parseString(section.get('baseUrl')),
+    claudeCodePath: claudeCodePath.length > 0 ? claudeCodePath : DEFAULT_CLAUDE_CODE_PATH,
   };
 }
 

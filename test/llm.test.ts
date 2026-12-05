@@ -1,5 +1,8 @@
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
@@ -15,6 +18,11 @@ import {
   ANTHROPIC_VERSION,
   createAnthropicProvider,
 } from '../src/llm/anthropic';
+import {
+  buildClaudeCodeArgs,
+  claudeCodeCandidatePaths,
+  createClaudeCodeProvider,
+} from '../src/llm/claudeCode';
 import { createOpenAIProvider, OPENAI_DEFAULT_BASE_URL } from '../src/llm/openai';
 import {
   abortSignalFromCancellationToken,
@@ -24,6 +32,7 @@ import {
   LlmError,
   type FetchLike,
   type LlmErrorKind,
+  type SpawnFn,
 } from '../src/llm/provider';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -96,25 +105,134 @@ function hangingFetch(): Mock<FetchLike> {
 }
 
 async function setup(input: {
-  provider: 'openai' | 'anthropic' | 'openai-compatible';
+  provider: 'openai' | 'anthropic' | 'openai-compatible' | 'claude-code';
   model?: string;
   baseUrl?: string;
+  claudeCodePath?: string;
   apiKey?: string | null;
 }): Promise<void> {
   const secrets = new MemorySecretStorage();
   const settings = new MemorySettings({
     provider: input.provider,
-    model: input.model ?? (input.provider === 'anthropic' ? 'claude-sonnet-4-5' : 'gpt-4.1'),
+    model:
+      input.model ??
+      (input.provider === 'anthropic' ? 'claude-sonnet-4-5' : input.provider === 'claude-code' ? '' : 'gpt-4.1'),
     baseUrl: input.baseUrl ?? '',
+    claudeCodePath: input.claudeCodePath ?? 'claude',
   });
   initializeConfig({
     getSection: () => settings,
     secrets,
   });
-  if (input.apiKey === null) {
+  if (input.apiKey === null || (input.provider === 'claude-code' && input.apiKey === undefined)) {
     return;
   }
-  await writeApiKey(secrets, input.provider, input.apiKey ?? (input.provider === 'anthropic' ? ANTHROPIC_KEY : SECRET_KEY));
+  await writeApiKey(
+    secrets,
+    input.provider === 'claude-code' ? 'openai' : input.provider,
+    input.apiKey ?? (input.provider === 'anthropic' ? ANTHROPIC_KEY : SECRET_KEY),
+  );
+}
+
+function claudeCodeEnvelope(result: string, extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'result',
+    subtype: extra.subtype ?? 'success',
+    is_error: extra.is_error ?? false,
+    result,
+    session_id: 'test-session',
+    ...extra,
+  });
+}
+
+function enoent(command: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`spawn ${command} ENOENT`), {
+    code: 'ENOENT',
+    errno: -2,
+    syscall: 'spawn',
+    path: command,
+  });
+}
+
+type FakeSpawnPlan = {
+  stdout?: string;
+  stderr?: string;
+  code?: number | null;
+  error?: NodeJS.ErrnoException;
+  hang?: boolean;
+};
+
+type FakeChild = ChildProcess & { stdinData: string; killedWith: Array<NodeJS.Signals | number | undefined> };
+
+function createFakeChild(plan: FakeSpawnPlan): FakeChild {
+  const child = new EventEmitter() as FakeChild;
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  child.stdin = stdin;
+  child.stdout = stdout;
+  child.stderr = stderr;
+  child.stdinData = '';
+  child.killedWith = [];
+  child.killed = false;
+  stdin.on('data', (chunk: Buffer | string) => {
+    child.stdinData += String(chunk);
+  });
+  stdin.resume();
+
+  child.kill = ((signal?: NodeJS.Signals | number) => {
+    child.killed = true;
+    child.killedWith.push(signal);
+    queueMicrotask(() => {
+      stdout.end();
+      stderr.end();
+      child.emit('close', null, signal);
+    });
+    return true;
+  }) as ChildProcess['kill'];
+
+  queueMicrotask(() => {
+    if (plan.error) {
+      child.emit('error', plan.error);
+      return;
+    }
+    if (plan.hang) {
+      return;
+    }
+    if (plan.stdout !== undefined) {
+      stdout.write(plan.stdout);
+    }
+    if (plan.stderr !== undefined) {
+      stderr.write(plan.stderr);
+    }
+    stdout.end();
+    stderr.end();
+    child.emit('close', plan.code ?? 0, null);
+  });
+
+  return child;
+}
+
+function mockSpawn(planFor: (command: string, args: readonly string[]) => FakeSpawnPlan): {
+  spawn: Mock<SpawnFn>;
+  calls: Array<{ command: string; args: readonly string[]; options: SpawnOptions | undefined; child: FakeChild }>;
+} {
+  const calls: Array<{
+    command: string;
+    args: readonly string[];
+    options: SpawnOptions | undefined;
+    child: FakeChild;
+  }> = [];
+  const spawn = vi.fn<SpawnFn>((command, args, options) => {
+    const child = createFakeChild(planFor(command, args));
+    calls.push({ command, args, options, child });
+    return child;
+  });
+  return { spawn, calls };
+}
+
+function successfulClaudeSpawn(result = '{"blocks":[]}') {
+  return mockSpawn(() => ({ stdout: claudeCodeEnvelope(result), code: 0 }));
 }
 
 function openaiBody(prompt = '{"blocks":[]}') {
@@ -370,6 +488,172 @@ describe('cancellation and timeouts', () => {
   });
 });
 
+describe('Claude Code request shape', () => {
+  const home = '/Users/kuzey';
+
+  it('spawns argv (no shell), JSON output, empty tools, and the prompt on stdin', async () => {
+    await setup({ provider: 'claude-code' });
+    const prompt = 'explain this reasonably large prompt '.repeat(20);
+    const { spawn, calls } = successfulClaudeSpawn('{"ids":["c"]}');
+    const provider = createClaudeCodeProvider({ spawn, homedir: () => home });
+
+    const result = await provider.send({ prompt });
+
+    expect(provider.id).toBe('claude-code');
+    expect(result.text).toBe('{"ids":["c"]}');
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.command).toBe('claude');
+    expect(calls[0]?.args).toEqual(['-p', '--output-format', 'json', '--tools', '']);
+    expect(calls[0]?.args).toEqual(buildClaudeCodeArgs(''));
+    expect(calls[0]?.options).toMatchObject({ shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    expect(calls[0]?.options?.shell).toBe(false);
+    expect(calls[0]?.args).not.toContain(prompt);
+    await vi.waitFor(() => expect(calls[0]?.child.stdinData).toBe(prompt));
+  });
+
+  it('passes --model only when sidenote.model is set', async () => {
+    await setup({ provider: 'claude-code', model: 'sonnet' });
+    const { spawn, calls } = successfulClaudeSpawn();
+    await createClaudeCodeProvider({ spawn, homedir: () => home }).send({ prompt: '{}' });
+    expect(calls[0]?.args).toEqual(['-p', '--output-format', 'json', '--tools', '', '--model', 'sonnet']);
+    expect(spawn).toHaveBeenCalledTimes(1);
+
+    await setup({ provider: 'claude-code', model: '' });
+    const second = successfulClaudeSpawn();
+    await createClaudeCodeProvider({ spawn: second.spawn, homedir: () => home }).send({ prompt: '{}' });
+    expect(second.calls[0]?.args).not.toContain('--model');
+  });
+
+  it('reads result text out of the JSON envelope, including a leading warning line', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn } = mockSpawn(() => ({
+      stdout: `warn: starting\n${claudeCodeEnvelope('one-line description')}\n`,
+      code: 0,
+    }));
+    const result = await createClaudeCodeProvider({ spawn, homedir: () => home }).send({ prompt: 'summarize' });
+    expect(result.text).toBe('one-line description');
+  });
+});
+
+describe('Claude Code errors', () => {
+  const home = '/Users/kuzey';
+  const secretPrompt = 'UNIQUE_PROMPT_SECRET_DO_NOT_LEAK_IN_ERRORS';
+
+  it('maps ENOENT to config with an install / claudeCodePath message', async () => {
+    await setup({ provider: 'claude-code', claudeCodePath: 'claude' });
+    const { spawn, calls } = mockSpawn((command) => ({ error: enoent(command) }));
+    const error = await createClaudeCodeProvider({ spawn, homedir: () => home })
+      .send({ prompt: secretPrompt })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ kind: 'config', provider: 'claude-code' });
+    expect(isLlmError(error)).toBe(true);
+    expect((error as LlmError).message).toMatch(/not found/i);
+    expect((error as LlmError).message).toMatch(/sidenote\.claudeCodePath/);
+    expect((error as LlmError).message).toMatch(/~\/\.claude\/local\/claude/);
+    expectNoSecret(error, secretPrompt);
+    expect(calls.map((call) => call.command)).toEqual(
+      claudeCodeCandidatePaths({ configuredPath: 'claude', homedir: home }),
+    );
+  });
+
+  it('falls back to common install locations after PATH misses', async () => {
+    await setup({ provider: 'claude-code' });
+    const fallback = join(home, '.claude', 'local', 'claude');
+    const { spawn, calls } = mockSpawn((command) => {
+      if (command === fallback) {
+        return { stdout: claudeCodeEnvelope('from-fallback'), code: 0 };
+      }
+      return { error: enoent(command) };
+    });
+
+    const result = await createClaudeCodeProvider({ spawn, homedir: () => home }).send({ prompt: 'hi' });
+    expect(result.text).toBe('from-fallback');
+    expect(calls[0]?.command).toBe('claude');
+    expect(calls.at(-1)?.command).toBe(fallback);
+    expect(calls.length).toBeGreaterThan(1);
+  });
+
+  it('maps not-logged-in output to auth', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn } = mockSpawn(() => ({
+      stdout: claudeCodeEnvelope('Please run /login', { is_error: true, subtype: 'error' }),
+      code: 1,
+    }));
+    const error = await createClaudeCodeProvider({ spawn, homedir: () => home })
+      .send({ prompt: secretPrompt })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'auth', provider: 'claude-code' });
+    expect((error as LlmError).message).toMatch(/not logged in/i);
+    expect((error as LlmError).message).toMatch(/`claude`/);
+    expectNoSecret(error, secretPrompt);
+  });
+
+  it('maps usage and rate limits to rate_limit', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn } = mockSpawn(() => ({
+      stderr: 'Error: you have hit your usage limit',
+      code: 1,
+    }));
+    const error = await createClaudeCodeProvider({ spawn, homedir: () => home })
+      .send({ prompt: secretPrompt })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'rate_limit', provider: 'claude-code', status: 429 });
+    expectNoSecret(error, secretPrompt);
+  });
+
+  it('maps unknown flags to config and other non-zero exits to http', async () => {
+    await setup({ provider: 'claude-code' });
+    const unknown = mockSpawn(() => ({ stderr: 'error: unknown option "--nope"', code: 2 }));
+    const configError = await createClaudeCodeProvider({ spawn: unknown.spawn, homedir: () => home })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(configError).toMatchObject({ kind: 'config' });
+
+    const failed = mockSpawn(() => ({ stderr: 'internal compiler explosion', code: 1 }));
+    const httpError = await createClaudeCodeProvider({ spawn: failed.spawn, homedir: () => home })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(httpError).toMatchObject({ kind: 'http', status: 1 });
+  });
+
+  it('maps bad JSON to parse without dumping the prompt', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn } = mockSpawn(() => ({ stdout: `not-json ${secretPrompt}`, code: 0 }));
+    const error = await createClaudeCodeProvider({ spawn, homedir: () => home })
+      .send({ prompt: secretPrompt })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'parse' });
+    expectNoSecret(error, secretPrompt);
+  });
+
+  it('maps AbortSignal abort to cancelled and kills the child', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn, calls } = mockSpawn(() => ({ hang: true }));
+    const controller = new AbortController();
+    const pending = createClaudeCodeProvider({ spawn, timeoutMs: 60_000, homedir: () => home }).send({
+      prompt: '{}',
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
+    controller.abort();
+    const error = await pending.catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'cancelled' });
+    expect(calls[0]?.child.killedWith).toContain('SIGTERM');
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps AbortSignal.timeout to timeout and kills the child', async () => {
+    await setup({ provider: 'claude-code' });
+    const { spawn, calls } = mockSpawn(() => ({ hang: true }));
+    const error = await createClaudeCodeProvider({ spawn, timeoutMs: 30, homedir: () => home })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'timeout' });
+    expect(calls[0]?.child.killedWith).toContain('SIGTERM');
+  });
+});
+
 describe('getProvider and config wiring', () => {
   it('reads keys through config.ts SecretStorage, not env files', async () => {
     await setup({ provider: 'openai', apiKey: SECRET_KEY });
@@ -391,6 +675,18 @@ describe('getProvider and config wiring', () => {
     expect(provider.id).toBe('anthropic');
     await provider.send({ prompt: '{}' });
     expect(String(fetch.mock.calls[0][0])).toContain('/v1/messages');
+  });
+
+  it('dispatches Claude Code from sidenote.provider without fetch or a key', async () => {
+    await setup({ provider: 'claude-code' });
+    const fetch = mockFetch(200, openaiBody());
+    const { spawn } = successfulClaudeSpawn('{"ok":true}');
+    const provider = getProvider({ fetch, spawn, homedir: () => '/tmp/home' });
+    expect(provider.id).toBe('claude-code');
+    const result = await provider.send({ prompt: 'no-key' });
+    expect(result.text).toBe('{"ok":true}');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(spawn).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -425,7 +721,7 @@ describe('secrets stay out of errors and logs', () => {
 
 describe('source review', () => {
   it('does not import vendor SDKs, env keys, or console logging', () => {
-    const files = ['src/llm/provider.ts', 'src/llm/openai.ts', 'src/llm/anthropic.ts'];
+    const files = ['src/llm/provider.ts', 'src/llm/openai.ts', 'src/llm/anthropic.ts', 'src/llm/claudeCode.ts'];
     for (const file of files) {
       const text = readFileSync(join(root, file), 'utf8');
       expect(text, file).not.toMatch(/from ['"]openai['"]/);
