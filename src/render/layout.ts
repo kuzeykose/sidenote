@@ -1,3 +1,263 @@
-export function computeLayout(_input: unknown): unknown {
-  return undefined;
+/**
+ * Layout A geometry. Pure functions — no `vscode` imports.
+ *
+ * Locked rules from issue #10 / the notes table:
+ *
+ *   space = editorWidth − gutter − longestLine (chars × characterWidth) − rightPad
+ *
+ * | Stage         | When                    | Geometry                                      |
+ * | ------------- | ----------------------- | --------------------------------------------- |
+ * | Full          | space ≥ 250px           | 36px gap; labels 200–280px (2 lines)          |
+ * | Truncate      | 155px ≤ space < 250px   | 36px gap; labels shrink, 104px min (1 line)   |
+ * | Bracket-only  | space < 155px           | no labels; 16px gap, or bar at right − 20px   |
+ *
+ * Nested Full: innermost bar 36px after the longest line, 200px inner
+ * label lane, 236px outer labels. Same-depth bars share an x. Every
+ * level is always shown; this module does not drop a lane when nested
+ * Full does not fit the pane (notes vs 830px mock).
+ *
+ * Character width and gutter are inputs so a real editor font can be
+ * passed in later. This module does not measure the editor.
+ */
+
+export const LAYOUT = {
+  gutterPx: 80,
+  characterWidthPx: 8.4,
+  rightPadPx: 20,
+  fullMinSpacePx: 250,
+  truncateMinSpacePx: 155,
+  minLabelWidthPx: 104,
+  maxLabelWidthPx: 280,
+  innerLabelWidthPx: 200,
+  outerLabelWidthPx: 236,
+  fullGapPx: 36,
+  bracketOnlyGapPx: 16,
+  labelInsetPx: 14,
+  armInsetPx: 10,
+  washClipPastLinePx: 20,
+  bracketOnlyLaneStridePx: 8,
+  mockFullEditorWidthPx: 830,
+  mockTruncateEditorWidthPx: 760,
+  mockBracketOnlyEditorWidthPx: 626,
+  mockLongestLineChars: 57,
+} as const;
+
+export type LayoutStage = 'full' | 'truncate' | 'bracket-only';
+
+/**
+ * Minimal extent shape for layout. Compatible with PR #22's `Block`
+ * (0-based inclusive `startLine` / `endLine`, `depth`, `children`)
+ * without importing that module.
+ */
+export interface BlockExtent {
+  startLine: number;
+  endLine: number;
+  depth: number;
+  children?: readonly BlockExtent[];
+}
+
+export interface LayoutInput {
+  /** Editor pane width in CSS pixels. Not measured here. */
+  editorWidthPx: number;
+  /** Glyph width in CSS pixels (notes mock: 8.4 for JetBrains Mono 14). */
+  characterWidthPx: number;
+  /** Longest line in the pane, in characters. Shared bar x uses this. */
+  longestLineChars: number;
+  /** 0-based inclusive extents; a forest or a flat list both work. */
+  blocks: readonly BlockExtent[];
+  gutterPx?: number;
+  rightPadPx?: number;
+  /**
+   * Character counts per 0-based line, for horizontal arm starts.
+   * Missing entries are treated as 0.
+   */
+  lineCharCounts?: readonly number[];
+}
+
+export interface LaidOutBlock {
+  startLine: number;
+  endLine: number;
+  depth: number;
+  /** 0 = closest to the code (innermost). Same-depth blocks share a lane. */
+  lane: number;
+  barXPx: number;
+  labelXPx: number;
+  labelWidthPx: number;
+  armStartFirstPx: number;
+  armStartLastPx: number;
+  /** Midpoint of the bracket in 0-based line space (may be fractional). */
+  labelCenterLine: number;
+}
+
+export interface LayoutResult {
+  stage: LayoutStage;
+  spacePx: number;
+  longestLinePx: number;
+  gapPx: number;
+  laneStridePx: number;
+  washClipPx: number;
+  maxDepth: number;
+  /** 2 in Full, 1 in Truncate, 0 when labels are hidden. */
+  labelMaxLines: 0 | 1 | 2;
+  blocks: LaidOutBlock[];
+}
+
+export function availableSpacePx(input: {
+  editorWidthPx: number;
+  characterWidthPx: number;
+  longestLineChars: number;
+  gutterPx?: number;
+  rightPadPx?: number;
+}): number {
+  const gutterPx = input.gutterPx ?? LAYOUT.gutterPx;
+  const rightPadPx = input.rightPadPx ?? LAYOUT.rightPadPx;
+  return (
+    input.editorWidthPx -
+    gutterPx -
+    input.longestLineChars * input.characterWidthPx -
+    rightPadPx
+  );
+}
+
+export function stageForSpace(spacePx: number): LayoutStage {
+  if (spacePx >= LAYOUT.fullMinSpacePx) {
+    return 'full';
+  }
+  if (spacePx >= LAYOUT.truncateMinSpacePx) {
+    return 'truncate';
+  }
+  return 'bracket-only';
+}
+
+export function flattenExtents(blocks: readonly BlockExtent[]): BlockExtent[] {
+  const out: BlockExtent[] = [];
+  const walk = (block: BlockExtent): void => {
+    out.push(block);
+    for (const child of block.children ?? []) {
+      walk(child);
+    }
+  };
+  for (const block of blocks) {
+    walk(block);
+  }
+  return out;
+}
+
+export function computeLayout(input: LayoutInput): LayoutResult {
+  const gutterPx = input.gutterPx ?? LAYOUT.gutterPx;
+  const rightPadPx = input.rightPadPx ?? LAYOUT.rightPadPx;
+  const characterWidthPx = input.characterWidthPx;
+  const longestLinePx = input.longestLineChars * characterWidthPx;
+  const spacePx = availableSpacePx({
+    editorWidthPx: input.editorWidthPx,
+    characterWidthPx,
+    longestLineChars: input.longestLineChars,
+    gutterPx,
+    rightPadPx,
+  });
+  const stage = stageForSpace(spacePx);
+  const extents = flattenExtents(input.blocks);
+  const maxDepth = extents.reduce((max, block) => Math.max(max, block.depth), 0);
+  const nested = maxDepth > 0;
+
+  const gapPx =
+    stage === 'bracket-only'
+      ? bracketOnlyGap(spacePx, longestLinePx, input.editorWidthPx, gutterPx, rightPadPx)
+      : LAYOUT.fullGapPx;
+
+  const unnestedLabelWidthPx = labelWidthFor(stage, spacePx, gapPx);
+  const laneStridePx = laneStrideFor(stage, nested, unnestedLabelWidthPx);
+
+  const labelMaxLines: 0 | 1 | 2 =
+    stage === 'full' ? 2 : stage === 'truncate' ? 1 : 0;
+
+  const blocks = extents.map((block) => {
+    const lane = maxDepth - block.depth;
+    const barXPx = longestLinePx + gapPx + lane * laneStridePx;
+    const labelWidthPx =
+      stage === 'bracket-only'
+        ? 0
+        : nested
+          ? lane === 0
+            ? LAYOUT.innerLabelWidthPx
+            : LAYOUT.outerLabelWidthPx
+          : unnestedLabelWidthPx;
+
+    return {
+      startLine: block.startLine,
+      endLine: block.endLine,
+      depth: block.depth,
+      lane,
+      barXPx,
+      labelXPx: barXPx + LAYOUT.labelInsetPx,
+      labelWidthPx,
+      armStartFirstPx:
+        lineChars(input.lineCharCounts, block.startLine) * characterWidthPx + LAYOUT.armInsetPx,
+      armStartLastPx:
+        lineChars(input.lineCharCounts, block.endLine) * characterWidthPx + LAYOUT.armInsetPx,
+      labelCenterLine: (block.startLine + block.endLine) / 2,
+    };
+  });
+
+  return {
+    stage,
+    spacePx,
+    longestLinePx,
+    gapPx,
+    laneStridePx,
+    washClipPx: longestLinePx + LAYOUT.washClipPastLinePx,
+    maxDepth,
+    labelMaxLines,
+    blocks,
+  };
+}
+
+function lineChars(lineCharCounts: readonly number[] | undefined, line: number): number {
+  if (!lineCharCounts || line < 0 || line >= lineCharCounts.length) {
+    return 0;
+  }
+  return lineCharCounts[line] ?? 0;
+}
+
+function laneStrideFor(
+  stage: LayoutStage,
+  nested: boolean,
+  unnestedLabelWidthPx: number,
+): number {
+  if (!nested) {
+    return unnestedLabelWidthPx + LAYOUT.labelInsetPx;
+  }
+  if (stage === 'bracket-only') {
+    return LAYOUT.bracketOnlyLaneStridePx;
+  }
+  return LAYOUT.innerLabelWidthPx;
+}
+
+function labelWidthFor(stage: LayoutStage, spacePx: number, gapPx: number): number {
+  if (stage === 'bracket-only') {
+    return 0;
+  }
+  const budget = Math.max(0, spacePx - gapPx);
+  if (stage === 'full') {
+    return clamp(budget, LAYOUT.innerLabelWidthPx, LAYOUT.maxLabelWidthPx);
+  }
+  return clamp(budget, LAYOUT.minLabelWidthPx, LAYOUT.innerLabelWidthPx);
+}
+
+function bracketOnlyGap(
+  spacePx: number,
+  longestLinePx: number,
+  editorWidthPx: number,
+  gutterPx: number,
+  rightPadPx: number,
+): number {
+  if (spacePx >= LAYOUT.bracketOnlyGapPx) {
+    return LAYOUT.bracketOnlyGapPx;
+  }
+  const flushRightX = editorWidthPx - gutterPx - rightPadPx;
+  return Math.max(0, flushRightX - longestLinePx);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
