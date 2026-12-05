@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { clear } from './cache/store';
 import {
   CLAUDE_CODE_NO_API_KEY_MESSAGE,
   KEY_BASED_PROVIDER_IDS,
@@ -81,7 +82,12 @@ export async function setApiKey(context: vscode.ExtensionContext): Promise<void>
   notifyApiKeyResult(result, provider);
 }
 
-export async function clearCache(): Promise<void> {}
+export async function clearCache(): Promise<void> {
+  await clear();
+  await vscode.window.showInformationMessage(
+    'Sidenote cleared cached descriptions for this workspace.',
+  );
+}
 
 function createVsCodeApiKeyUi(): ApiKeyCommandUi {
   return {
