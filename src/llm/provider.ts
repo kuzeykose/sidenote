@@ -1,3 +1,266 @@
-export function getProvider(): unknown {
-  return undefined;
+import { getConfig, type ProviderId } from '../config';
+import { createAnthropicProvider } from './anthropic';
+import { createOpenAIProvider } from './openai';
+
+export const LLM_ERROR_KINDS = [
+  'auth',
+  'rate_limit',
+  'http',
+  'parse',
+  'cancelled',
+  'timeout',
+  'config',
+] as const;
+
+export type LlmErrorKind = (typeof LLM_ERROR_KINDS)[number];
+
+/** Instructs the model to emit JSON. OpenAI json_object mode requires the word "JSON" in a message. */
+export const JSON_OUTPUT_INSTRUCTION =
+  'Respond with JSON only. Do not include markdown fences or extra prose.';
+
+export const DEFAULT_LLM_TIMEOUT_MS = 60_000;
+
+export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
+
+export type LlmProviderDeps = {
+  fetch?: FetchLike;
+  timeoutMs?: number;
+};
+
+export type LlmSendRequest = {
+  prompt: string;
+  signal?: AbortSignal;
+};
+
+export type LlmSendResult = {
+  text: string;
+};
+
+export interface LlmProvider {
+  readonly id: ProviderId;
+  send(request: LlmSendRequest): Promise<LlmSendResult>;
+}
+
+export class LlmError extends Error {
+  readonly name = 'LlmError';
+  readonly kind: LlmErrorKind;
+  readonly provider: ProviderId;
+  readonly status: number | undefined;
+
+  constructor(input: {
+    kind: LlmErrorKind;
+    message: string;
+    provider: ProviderId;
+    status?: number;
+    cause?: unknown;
+    secrets?: Array<string | undefined>;
+  }) {
+    super(redactSecrets(input.message, input.secrets ?? []));
+    this.kind = input.kind;
+    this.provider = input.provider;
+    this.status = input.status;
+    if (input.cause !== undefined) {
+      this.cause = input.cause;
+    }
+  }
+
+  toJSON(): {
+    name: string;
+    kind: LlmErrorKind;
+    provider: ProviderId;
+    status: number | undefined;
+    message: string;
+  } {
+    return {
+      name: this.name,
+      kind: this.kind,
+      provider: this.provider,
+      status: this.status,
+      message: this.message,
+    };
+  }
+}
+
+export function isLlmError(error: unknown): error is LlmError {
+  return error instanceof LlmError;
+}
+
+/**
+ * Factory for the provider selected in settings. Reads `src/config.ts` on each
+ * call / send so a settings change does not require reloading the extension.
+ */
+export function getProvider(deps: LlmProviderDeps = {}): LlmProvider {
+  const openai = createOpenAIProvider(deps);
+  const anthropic = createAnthropicProvider(deps);
+  return {
+    get id() {
+      return getConfig().provider;
+    },
+    send(request) {
+      return getConfig().provider === 'anthropic' ? anthropic.send(request) : openai.send(request);
+    },
+  };
+}
+
+/** VS Code `CancellationToken` → `AbortSignal` without importing `vscode`. */
+export function abortSignalFromCancellationToken(token: {
+  isCancellationRequested: boolean;
+  onCancellationRequested(listener: () => unknown): { dispose(): void };
+}): AbortSignal {
+  const controller = new AbortController();
+  if (token.isCancellationRequested) {
+    controller.abort();
+    return controller.signal;
+  }
+  token.onCancellationRequested(() => controller.abort());
+  return controller.signal;
+}
+
+export function redactSecrets(text: string, secrets: Array<string | undefined>): string {
+  let result = text;
+  for (const secret of secrets) {
+    if (secret !== undefined && secret.length >= 8) {
+      result = result.split(secret).join('[redacted]');
+    }
+  }
+  return result;
+}
+
+export function joinUrl(baseUrl: string, path: string): string {
+  const base = baseUrl.replace(/\/+$/, '');
+  const suffix = path.startsWith('/') ? path : `/${path}`;
+  return `${base}${suffix}`;
+}
+
+export function resolveFetch(deps: LlmProviderDeps): FetchLike {
+  return deps.fetch ?? fetch;
+}
+
+export function resolveTimeoutMs(deps: LlmProviderDeps): number {
+  return deps.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
+}
+
+export async function postJson(input: {
+  provider: ProviderId;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+  apiKey?: string;
+  signal?: AbortSignal;
+  fetch: FetchLike;
+  timeoutMs: number;
+}): Promise<unknown> {
+  const secrets = [input.apiKey];
+  const timeoutSignal = AbortSignal.timeout(input.timeoutMs);
+  const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
+
+  if (input.signal?.aborted) {
+    throw new LlmError({
+      kind: 'cancelled',
+      message: 'The request was cancelled.',
+      provider: input.provider,
+      secrets,
+    });
+  }
+
+  let response: Response;
+  try {
+    response = await input.fetch(input.url, {
+      method: 'POST',
+      headers: input.headers,
+      body: JSON.stringify(input.body),
+      signal,
+    });
+  } catch (error) {
+    throw mapFetchFailure(error, input.provider, input.signal, timeoutSignal, secrets);
+  }
+
+  if (response.status === 401) {
+    throw new LlmError({
+      kind: 'auth',
+      message: 'Authentication failed. Check the API key.',
+      provider: input.provider,
+      status: 401,
+      secrets,
+    });
+  }
+
+  if (response.status === 429) {
+    throw new LlmError({
+      kind: 'rate_limit',
+      message: 'The provider rate-limited this request.',
+      provider: input.provider,
+      status: 429,
+      secrets,
+    });
+  }
+
+  const raw = await response.text();
+  if (!response.ok) {
+    throw new LlmError({
+      kind: 'http',
+      message: `The provider returned HTTP ${response.status}.`,
+      provider: input.provider,
+      status: response.status,
+      secrets,
+    });
+  }
+
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new LlmError({
+      kind: 'parse',
+      message: 'The provider returned a response that could not be parsed.',
+      provider: input.provider,
+      secrets,
+    });
+  }
+}
+
+function mapFetchFailure(
+  error: unknown,
+  provider: ProviderId,
+  userSignal: AbortSignal | undefined,
+  timeoutSignal: AbortSignal,
+  secrets: Array<string | undefined>,
+): LlmError {
+  if (userSignal?.aborted) {
+    return new LlmError({
+      kind: 'cancelled',
+      message: 'The request was cancelled.',
+      provider,
+      secrets,
+    });
+  }
+
+  if (timeoutSignal.aborted || isNamedError(error, 'TimeoutError')) {
+    return new LlmError({
+      kind: 'timeout',
+      message: 'The request timed out.',
+      provider,
+      secrets,
+    });
+  }
+
+  if (isNamedError(error, 'AbortError')) {
+    return new LlmError({
+      kind: 'cancelled',
+      message: 'The request was cancelled.',
+      provider,
+      secrets,
+    });
+  }
+
+  const detail = error instanceof Error ? error.message : 'Network request failed.';
+  return new LlmError({
+    kind: 'http',
+    message: redactSecrets(detail, secrets) || 'Network request failed.',
+    provider,
+    secrets,
+  });
+}
+
+function isNamedError(error: unknown, name: string): boolean {
+  return typeof error === 'object' && error !== null && 'name' in error && (error as { name: unknown }).name === name;
 }
