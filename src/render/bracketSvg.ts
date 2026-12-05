@@ -1,4 +1,5 @@
-import { LAYOUT, type LaidOutBlock, type LayoutResult, type LayoutStage } from './layout';
+import { LAYOUT, type LayoutStage } from './layout';
+import { SPIKE_LAYOUT, type SpikeLaidOutBlock, type SpikeLayoutResult } from './spikeLayout';
 
 export type SpikeVisual = 'fresh' | 'loading' | 'stale';
 
@@ -45,7 +46,7 @@ export const ACTIVE_STROKE = 1.25;
 export const INACTIVE_STROKE = 1;
 
 export function planLineDrawings(
-  layout: LayoutResult,
+  layout: SpikeLayoutResult,
   lineChars: readonly number[],
   characterWidthPx: number,
   lineHeightPx: number,
@@ -171,7 +172,7 @@ export function buildLineUnicode(
 }
 
 function segmentFor(
-  block: LaidOutBlock,
+  block: SpikeLaidOutBlock,
   line: number,
   lineEndPx: number,
   activeBlockId: string | undefined,
@@ -192,7 +193,7 @@ function segmentFor(
 }
 
 function labelsFor(
-  block: LaidOutBlock,
+  block: SpikeLaidOutBlock,
   line: number,
   lineEndPx: number,
   stage: LayoutStage,
@@ -241,7 +242,7 @@ function bracketPaths(segment: LineSegmentDraw, height: number, visual: SpikeVis
   return pieces.join('');
 }
 
-function roleFor(block: LaidOutBlock, line: number): BracketRole {
+function roleFor(block: SpikeLaidOutBlock, line: number): BracketRole {
   if (block.startLine === block.endLine) {
     return 'single';
   }
@@ -255,7 +256,7 @@ function roleFor(block: LaidOutBlock, line: number): BracketRole {
 }
 
 function estimateTextWidth(text: string): number {
-  return text.length * LAYOUT.labelFontCharWidthPx;
+  return text.length * SPIKE_LAYOUT.labelFontCharWidthPx;
 }
 
 function escapeXml(text: string): string {
