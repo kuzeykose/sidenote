@@ -1,7 +1,10 @@
 import * as vscode from 'vscode';
 import {
+  CLAUDE_CODE_NO_API_KEY_MESSAGE,
+  KEY_BASED_PROVIDER_IDS,
   PROVIDER_LABELS,
   getConfig,
+  providerNeedsApiKey,
   setOrClearApiKey,
   type ApiKeyCommandResult,
   type ApiKeyCommandUi,
@@ -46,6 +49,34 @@ export async function explainSelection(): Promise<void> {}
 
 export async function setApiKey(context: vscode.ExtensionContext): Promise<void> {
   const { provider } = getConfig();
+  if (!providerNeedsApiKey(provider)) {
+    const choice = await vscode.window.showInformationMessage(
+      CLAUDE_CODE_NO_API_KEY_MESSAGE,
+      'Set key for another provider...',
+    );
+    if (choice !== 'Set key for another provider...') {
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(
+      KEY_BASED_PROVIDER_IDS.map((id) => ({
+        label: PROVIDER_LABELS[id],
+        description: id,
+        id,
+      })),
+      {
+        title: 'Sidenote: Set API key',
+        ignoreFocusOut: true,
+        placeHolder: 'Claude Code needs no key. Choose a key-based provider',
+      },
+    );
+    if (picked === undefined) {
+      return;
+    }
+    const result = await setOrClearApiKey(context.secrets, picked.id, createVsCodeApiKeyUi());
+    notifyApiKeyResult(result, picked.id);
+    return;
+  }
+
   const result = await setOrClearApiKey(context.secrets, provider, createVsCodeApiKeyUi());
   notifyApiKeyResult(result, provider);
 }

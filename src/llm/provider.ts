@@ -1,5 +1,7 @@
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { getConfig, type ProviderId } from '../config';
 import { createAnthropicProvider } from './anthropic';
+import { createClaudeCodeProvider } from './claudeCode';
 import { createOpenAIProvider } from './openai';
 
 export const LLM_ERROR_KINDS = [
@@ -22,9 +24,17 @@ export const DEFAULT_LLM_TIMEOUT_MS = 60_000;
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+export type SpawnFn = (
+  command: string,
+  args: readonly string[],
+  options?: SpawnOptions,
+) => ChildProcess;
+
 export type LlmProviderDeps = {
   fetch?: FetchLike;
   timeoutMs?: number;
+  spawn?: SpawnFn;
+  homedir?: () => string;
 };
 
 export type LlmSendRequest = {
@@ -92,12 +102,20 @@ export function isLlmError(error: unknown): error is LlmError {
 export function getProvider(deps: LlmProviderDeps = {}): LlmProvider {
   const openai = createOpenAIProvider(deps);
   const anthropic = createAnthropicProvider(deps);
+  const claudeCode = createClaudeCodeProvider(deps);
   return {
     get id() {
       return getConfig().provider;
     },
     send(request) {
-      return getConfig().provider === 'anthropic' ? anthropic.send(request) : openai.send(request);
+      const { provider } = getConfig();
+      if (provider === 'claude-code') {
+        return claudeCode.send(request);
+      }
+      if (provider === 'anthropic') {
+        return anthropic.send(request);
+      }
+      return openai.send(request);
     },
   };
 }

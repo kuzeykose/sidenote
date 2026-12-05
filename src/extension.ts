@@ -13,6 +13,7 @@ import {
   type ProviderId,
 } from './config';
 import { createAnthropicProvider } from './llm/anthropic';
+import { createClaudeCodeProvider } from './llm/claudeCode';
 import { createOpenAIProvider } from './llm/openai';
 import { buildPrompt } from './llm/prompt';
 import { getProvider } from './llm/provider';
@@ -30,6 +31,7 @@ export const architectureModules = {
   clear,
   getConfig,
   createAnthropicProvider,
+  createClaudeCodeProvider,
   createOpenAIProvider,
   buildPrompt,
   getProvider,
