@@ -25,6 +25,10 @@ export class Position {
     public line: number,
     public character: number,
   ) {}
+
+  translate(lineDelta: number, characterDelta = 0): Position {
+    return new Position(this.line + lineDelta, this.character + characterDelta);
+  }
 }
 
 export class Range {
@@ -80,6 +84,8 @@ export enum DecorationRangeBehavior {
   ClosedOpen = 3,
 }
 
+const disposable = () => ({ dispose() {} });
+
 export const window = {
   createTextEditorDecorationType: () => ({ dispose() {}, key: 'stub' }),
   createOutputChannel: () => ({
@@ -93,6 +99,10 @@ export const window = {
   showTextDocument: async () => undefined,
   visibleTextEditors: [] as unknown[],
   activeTextEditor: undefined as unknown,
+  onDidChangeTextEditorSelection: () => disposable(),
+  onDidChangeTextEditorVisibleRanges: () => disposable(),
+  onDidChangeActiveTextEditor: () => disposable(),
+  onDidChangeVisibleTextEditors: () => disposable(),
 };
 
 export const workspace = {
@@ -104,6 +114,8 @@ export const workspace = {
     uri: new Uri('untitled:stub'),
   }),
   workspaceFolders: [] as { uri: Uri }[],
+  onDidChangeTextDocument: () => disposable(),
+  onDidChangeConfiguration: () => disposable(),
 };
 
 export const languages = {

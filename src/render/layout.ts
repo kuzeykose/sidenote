@@ -12,9 +12,13 @@
  * | Bracket-only  | space < 155px           | no labels; 16px gap, or bar at right − 20px   |
  *
  * Nested Full: innermost bar 36px after the longest line, 200px inner
- * label lane, 236px outer labels. Same-depth bars share an x. Every
- * level is always shown; this module does not drop a lane when nested
- * Full does not fit the pane (notes vs 830px mock).
+ * label lane, 236px outer labels. Same-depth bars share an x.
+ *
+ * Nested Full needs gap + inner lane(s) + outer label (36+200+236px for
+ * two lanes) and does not fit the 830px mock (~251px space). Decision
+ * (Kuzey, Dec 4): when nested Full does not fit, fall back to Truncate
+ * (one-line labels, a single shared lane) instead of drawing every Full
+ * lane past the pane. Bracket-only still uses compact 8px nested lanes.
  *
  * Character width and gutter are inputs so a real editor font can be
  * passed in later. This module does not measure the editor.
@@ -105,6 +109,14 @@ export interface LayoutResult {
   laneStridePx: number;
   washClipPx: number;
   maxDepth: number;
+  /**
+   * True when nested brackets occupy offset columns (Full nested lanes, or
+   * compact Bracket-only lanes). False when nested Full did not fit and
+   * Truncate collapsed every block onto one lane.
+   */
+  nestedLanes: boolean;
+  /** Space nested Full would need: gap + 200px × maxDepth + 236px outer. */
+  nestedFullNeedPx: number;
   /** 2 in Full, 1 in Truncate, 0 when labels are hidden. */
   labelMaxLines: 0 | 1 | 2;
   blocks: LaidOutBlock[];
@@ -137,6 +149,18 @@ export function stageForSpace(spacePx: number): LayoutStage {
   return 'bracket-only';
 }
 
+/**
+ * Horizontal budget nested Full needs after the longest line: 36px gap,
+ * a 200px inner label lane per nesting level, and a 236px outer label.
+ * Two lanes (maxDepth 1) need 472px; the 830px mock only has ~251px.
+ */
+export function nestedFullNeedPx(maxDepth: number): number {
+  if (maxDepth <= 0) {
+    return LAYOUT.fullGapPx + LAYOUT.innerLabelWidthPx;
+  }
+  return LAYOUT.fullGapPx + maxDepth * LAYOUT.innerLabelWidthPx + LAYOUT.outerLabelWidthPx;
+}
+
 export function flattenExtents(blocks: readonly BlockExtent[]): BlockExtent[] {
   const out: BlockExtent[] = [];
   const walk = (block: BlockExtent): void => {
@@ -163,10 +187,17 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     gutterPx,
     rightPadPx,
   });
-  const stage = input.stageOverride ?? stageForSpace(spacePx);
   const extents = flattenExtents(input.blocks);
   const maxDepth = extents.reduce((max, block) => Math.max(max, block.depth), 0);
   const nested = maxDepth > 0;
+  const nestedNeedPx = nestedFullNeedPx(maxDepth);
+
+  let stage = input.stageOverride ?? stageForSpace(spacePx);
+  if (input.stageOverride === undefined && stage === 'full' && nested && spacePx < nestedNeedPx) {
+    stage = 'truncate';
+  }
+
+  const nestedLanes = nested && (stage === 'full' || stage === 'bracket-only');
 
   const gapPx =
     stage === 'bracket-only'
@@ -174,18 +205,20 @@ export function computeLayout(input: LayoutInput): LayoutResult {
       : LAYOUT.fullGapPx;
 
   const unnestedLabelWidthPx = labelWidthFor(stage, spacePx, gapPx);
-  const laneStridePx = laneStrideFor(stage, nested, unnestedLabelWidthPx);
+  const laneStridePx = nestedLanes
+    ? laneStrideFor(stage, true, unnestedLabelWidthPx)
+    : unnestedLabelWidthPx + LAYOUT.labelInsetPx;
 
   const labelMaxLines: 0 | 1 | 2 =
     stage === 'full' ? 2 : stage === 'truncate' ? 1 : 0;
 
   const blocks = extents.map((block) => {
-    const lane = maxDepth - block.depth;
+    const lane = nestedLanes ? maxDepth - block.depth : 0;
     const barXPx = longestLinePx + gapPx + lane * laneStridePx;
     const labelWidthPx =
       stage === 'bracket-only'
         ? 0
-        : nested
+        : nestedLanes
           ? lane === 0
             ? LAYOUT.innerLabelWidthPx
             : LAYOUT.outerLabelWidthPx
@@ -216,6 +249,8 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     laneStridePx,
     washClipPx: longestLinePx + LAYOUT.washClipPastLinePx,
     maxDepth,
+    nestedLanes,
+    nestedFullNeedPx: nestedNeedPx,
     labelMaxLines,
     blocks,
   };
