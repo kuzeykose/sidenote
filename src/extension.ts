@@ -3,7 +3,15 @@ import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
 import { clear, lookup, write } from './cache/store';
 import { registerCommands } from './commands';
-import { CONFIG_SECTION, getConfig, initializeConfig } from './config';
+import {
+  CONFIG_SECTION,
+  deleteApiKey,
+  getApiKey,
+  getConfig,
+  initializeConfig,
+  writeApiKey,
+  type ProviderId,
+} from './config';
 import { createAnthropicProvider } from './llm/anthropic';
 import { createOpenAIProvider } from './llm/openai';
 import { buildPrompt } from './llm/prompt';
@@ -31,12 +39,43 @@ export const architectureModules = {
   getFileState,
 } as const;
 
-export function activate(context: vscode.ExtensionContext): void {
+/** Runtime surface for integration tests. Does not change the `src/config.ts` public API. */
+export type SidenoteExtensionApi = {
+  getConfig: typeof getConfig;
+  getApiKey: typeof getApiKey;
+  writeApiKey: (provider: ProviderId, apiKey: string) => Promise<void>;
+  deleteApiKey: (provider: ProviderId) => Promise<void>;
+  mementoSnapshot: () => {
+    workspaceState: Record<string, unknown>;
+    globalState: Record<string, unknown>;
+  };
+};
+
+export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
   initializeConfig({
     getSection: () => vscode.workspace.getConfiguration(CONFIG_SECTION),
     secrets: context.secrets,
   });
   registerCommands(context);
+
+  return {
+    getConfig,
+    getApiKey,
+    writeApiKey: (provider, apiKey) => writeApiKey(context.secrets, provider, apiKey),
+    deleteApiKey: (provider) => deleteApiKey(context.secrets, provider),
+    mementoSnapshot: () => ({
+      workspaceState: snapshotMemento(context.workspaceState),
+      globalState: snapshotMemento(context.globalState),
+    }),
+  };
 }
 
 export function deactivate(): void {}
+
+function snapshotMemento(memento: vscode.Memento): Record<string, unknown> {
+  const snapshot: Record<string, unknown> = {};
+  for (const key of memento.keys()) {
+    snapshot[key] = memento.get(key);
+  }
+  return snapshot;
+}

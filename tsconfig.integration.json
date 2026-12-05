@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "rootDir": "test/integration",
+    "outDir": "out/test/integration",
+    "noEmit": false,
+    "types": ["node", "mocha"]
+  },
+  "include": ["test/integration"]
+}

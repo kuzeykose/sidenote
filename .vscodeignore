@@ -10,6 +10,7 @@ docs/mocks/**
 esbuild.mjs
 vitest.config.ts
 **/tsconfig.json
+tsconfig.integration.json
 **/*.map
 **/*.ts
 **/.vscode-test.*

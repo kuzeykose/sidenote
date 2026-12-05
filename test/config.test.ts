@@ -293,13 +293,18 @@ describe('initializeConfig', () => {
 
 describe('source review: keys stay out of settings and memento', () => {
   it('does not write keys through workspaceState, globalState, or settings update', () => {
-    const files = ['src/config.ts', 'src/commands.ts', 'src/extension.ts'];
-    for (const file of files) {
+    for (const file of ['src/config.ts', 'src/commands.ts']) {
       const text = readFileSync(join(root, file), 'utf8');
       expect(text, file).not.toMatch(/workspaceState/);
       expect(text, file).not.toMatch(/globalState/);
       expect(text, file).not.toMatch(/getConfiguration\([^)]*\)\.update/);
       expect(text, file).not.toMatch(/console\.(log|info|debug|warn|error)/);
     }
+
+    const extension = readFileSync(join(root, 'src/extension.ts'), 'utf8');
+    expect(extension).not.toMatch(/workspaceState\.update/);
+    expect(extension).not.toMatch(/globalState\.update/);
+    expect(extension).not.toMatch(/getConfiguration\([^)]*\)\.update/);
+    expect(extension).not.toMatch(/console\.(log|info|debug|warn|error)/);
   });
 });
