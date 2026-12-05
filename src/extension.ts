@@ -3,7 +3,7 @@ import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
 import { clear, lookup, write } from './cache/store';
 import { registerCommands } from './commands';
-import { getConfig } from './config';
+import { CONFIG_SECTION, getConfig, initializeConfig } from './config';
 import { createAnthropicProvider } from './llm/anthropic';
 import { createOpenAIProvider } from './llm/openai';
 import { buildPrompt } from './llm/prompt';
@@ -32,6 +32,10 @@ export const architectureModules = {
 } as const;
 
 export function activate(context: vscode.ExtensionContext): void {
+  initializeConfig({
+    getSection: () => vscode.workspace.getConfiguration(CONFIG_SECTION),
+    secrets: context.secrets,
+  });
   registerCommands(context);
 }
 

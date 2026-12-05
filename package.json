@@ -54,6 +54,36 @@
           "when": "editorIsOpen"
         }
       ]
+    },
+    "configuration": {
+      "title": "Sidenote",
+      "properties": {
+        "sidenote.provider": {
+          "type": "string",
+          "enum": ["openai", "anthropic", "openai-compatible"],
+          "enumDescriptions": [
+            "OpenAI API",
+            "Anthropic API",
+            "Any OpenAI-compatible endpoint, such as Ollama or OpenRouter"
+          ],
+          "default": "openai",
+          "order": 1,
+          "description": "LLM provider used to generate sidenote descriptions."
+        },
+        "sidenote.model": {
+          "type": "string",
+          "default": "",
+          "order": 2,
+          "description": "Model name sent with requests. Leave empty until you set the model your provider expects. Sidenote does not lock a default model name."
+        },
+        "sidenote.baseUrl": {
+          "type": "string",
+          "default": "",
+          "order": 3,
+          "description": "Base URL for OpenAI-compatible providers (Ollama, OpenRouter). Ignored when the provider is OpenAI or Anthropic.",
+          "markdownDescription": "Base URL for **OpenAI-compatible** providers (Ollama, OpenRouter). Ignored when the provider is OpenAI or Anthropic. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1`."
+        }
+      }
     }
   },
   "scripts": {
