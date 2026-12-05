@@ -46,18 +46,21 @@ suite('Sidenote settings and SecretStorage', () => {
     };
     assert.equal(pkg.contributes.configuration.title, 'Sidenote');
     assert.deepEqual(pkg.contributes.configuration.properties['sidenote.provider']?.enum, [
+      'claude-code',
       'openai',
       'anthropic',
       'openai-compatible',
     ]);
     assert.ok(pkg.contributes.configuration.properties['sidenote.model']);
     assert.ok(pkg.contributes.configuration.properties['sidenote.baseUrl']);
+    assert.ok(pkg.contributes.configuration.properties['sidenote.claudeCodePath']);
     assert.equal(pkg.contributes.configuration.properties['sidenote.apiKey'], undefined);
 
     const config = vscode.workspace.getConfiguration('sidenote');
-    assert.equal(config.get('provider'), 'openai');
+    assert.equal(config.get('provider'), 'claude-code');
     assert.equal(config.get('model'), '');
     assert.equal(config.get('baseUrl'), '');
+    assert.equal(config.get('claudeCodePath'), 'claude');
     assert.equal(config.get('apiKey'), undefined);
   });
 
