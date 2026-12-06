@@ -24,8 +24,8 @@ export const SPIKE_NESTED_EXPLANATIONS: Readonly<Record<string, string>> = Objec
     const path =
       spec.id === 'applyDiscount' || spec.id === 'charge' ? `processOrder/${spec.id}` : spec.id;
     return [
-      [spec.id, spec.summary],
-      [path, spec.summary],
+      [spec.id, spec.label],
+      [path, spec.label],
     ];
   }),
 );

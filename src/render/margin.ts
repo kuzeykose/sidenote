@@ -14,7 +14,22 @@ import {
 } from './layout';
 import { labelCharWidthPx, wrapLabel } from './labels';
 
-export type ExplanationMap = ReadonlyMap<string, string> | Readonly<Record<string, string>>;
+/** Canonical margin + hover text. `label` is the SVG line; `detail` is hover. */
+export type BlockExplanation = {
+  label: string;
+  detail: string;
+};
+
+/**
+ * Injected explanations keyed by `Block.path` or `BlockExtent.id`.
+ * A plain string is the label (legacy fixture maps). `{ summary }` is the
+ * spike-era alias for `label`.
+ */
+export type ExplanationInput = string | { label?: string; summary?: string; detail?: string };
+
+export type ExplanationMap =
+  | ReadonlyMap<string, ExplanationInput>
+  | Readonly<Record<string, ExplanationInput>>;
 
 /** Extent plus the identities findBlocks uses (`path`) or tests inject (`id`). */
 export type RenderBlock = BlockExtent & { path?: string };
@@ -22,6 +37,7 @@ export type RenderBlock = BlockExtent & { path?: string };
 export interface MarginBlock extends LaidOutBlock {
   id: string;
   description: string;
+  detail: string;
   labelLines: string[];
   labelStartLine: number;
 }
@@ -35,11 +51,31 @@ export interface LayoutMarginInput extends Omit<LayoutInput, 'blocks'> {
   explanations: ExplanationMap;
 }
 
-export function asExplanationMap(explanations: ExplanationMap): Map<string, string> {
-  if (explanations instanceof Map) {
-    return new Map(explanations);
+export function readExplanation(value: ExplanationInput): BlockExplanation | undefined {
+  if (typeof value === 'string') {
+    const label = value.trim();
+    return label.length > 0 ? { label, detail: '' } : undefined;
   }
-  return new Map(Object.entries(explanations));
+  const label = (value.label ?? value.summary ?? '').trim();
+  if (label.length === 0) {
+    return undefined;
+  }
+  return {
+    label,
+    detail: typeof value.detail === 'string' ? value.detail : '',
+  };
+}
+
+export function asExplanationMap(explanations: ExplanationMap): Map<string, BlockExplanation> {
+  const entries = explanations instanceof Map ? [...explanations] : Object.entries(explanations);
+  const map = new Map<string, BlockExplanation>();
+  for (const [id, value] of entries) {
+    const parsed = readExplanation(value);
+    if (parsed !== undefined) {
+      map.set(id, parsed);
+    }
+  }
+  return map;
 }
 
 export function blockId(block: RenderBlock): string | undefined {
@@ -113,7 +149,8 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
 
   const blocks: MarginBlock[] = geometry.blocks.map((block, index) => {
     const id = block.id ?? explained[index]?.id ?? `block-${index}`;
-    const description = explanations.get(id) ?? '';
+    const explanation = explanations.get(id);
+    const description = explanation?.label ?? '';
     const width = block.labelWidthPx;
     const labelLines =
       geometry.stage === 'bracket-only' || width === 0
@@ -124,6 +161,7 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
       ...block,
       id,
       description,
+      detail: explanation?.detail ?? '',
       labelLines,
       labelStartLine: block.startLine + Math.floor(span / 2),
     };

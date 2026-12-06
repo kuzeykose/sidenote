@@ -84,6 +84,12 @@ export enum DecorationRangeBehavior {
   ClosedOpen = 3,
 }
 
+export enum ProgressLocation {
+  SourceControl = 1,
+  Window = 10,
+  Notification = 15,
+}
+
 const disposable = () => ({ dispose() {} });
 
 export const window = {
@@ -96,7 +102,22 @@ export const window = {
   showInformationMessage: async () => undefined,
   showWarningMessage: async () => undefined,
   showQuickPick: async () => undefined,
+  showInputBox: async () => undefined,
   showTextDocument: async () => undefined,
+  withProgress: async (
+    _options: unknown,
+    task: (
+      progress: { report(value: unknown): void },
+      token: { isCancellationRequested: boolean; onCancellationRequested: () => { dispose(): void } },
+    ) => unknown,
+  ) =>
+    task(
+      { report() {} },
+      {
+        isCancellationRequested: false,
+        onCancellationRequested: (_listener?: () => unknown) => disposable(),
+      },
+    ),
   visibleTextEditors: [] as unknown[],
   activeTextEditor: undefined as unknown,
   onDidChangeTextEditorSelection: () => disposable(),

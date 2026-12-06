@@ -137,6 +137,18 @@ describe('explanation cache (workspaceState)', () => {
     expect(lookup(hash, state.reload())).toEqual(desc('S3 bucket for deploy artifacts.'));
   });
 
+  it('treats a legacy { summary, detail } entry as { label, detail }', async () => {
+    const state = new MemoryMemento();
+    const hash = hashBlock(sampleBlock());
+
+    await state.update(CACHE_STATE_KEY, {
+      [hash]: { summary: 'S3 bucket for deploy artifacts.', detail: 'Private artifact bucket.' },
+    });
+    expect(lookup(hash, state)).toEqual(
+      desc('S3 bucket for deploy artifacts.', 'Private artifact bucket.'),
+    );
+  });
+
   it('defaults a missing detail field to an empty string', async () => {
     const state = new MemoryMemento();
     const hash = hashBlock(sampleBlock());

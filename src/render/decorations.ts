@@ -263,7 +263,7 @@ export function applyInlayHints(
           const line = document.lineAt(block.startLine);
           const hint = new vscode.InlayHint(
             new vscode.Position(block.startLine, line.text.length),
-            ` ${block.summary}`,
+            ` ${block.label}`,
             vscode.InlayHintKind.Type,
           );
           hint.paddingLeft = true;
@@ -305,6 +305,7 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
 
   const caretLine = editor.selection?.active?.line ?? 0;
   const activeBlockId = innermostBlockId(layout.blocks, caretLine);
+  const byId = new Map(layout.blocks.map((block) => [block.id, block]));
   const decorationCount = applyMarginSvg(
     editor,
     layout,
@@ -313,6 +314,13 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     metrics.lineHeightPx,
     activeBlockId,
     tabSize,
+    (blockId) => {
+      const block = byId.get(blockId);
+      if (!block) {
+        return undefined;
+      }
+      return productHover(block);
+    },
   );
 
   lastResult = {
@@ -426,7 +434,7 @@ function decorationHover(
 ): vscode.MarkdownString {
   const md = new vscode.MarkdownString(
     buildHoverMarkdown({
-      summary: block.summary,
+      label: block.label,
       detail: block.detail,
       showActions,
       blockId: block.id,
@@ -436,6 +444,20 @@ function decorationHover(
   md.isTrusted = {
     enabledCommands: [SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND],
   };
+  return md;
+}
+
+function productHover(block: { id: string; description: string; detail: string }): vscode.MarkdownString {
+  const md = new vscode.MarkdownString(
+    buildHoverMarkdown({
+      label: block.description,
+      detail: block.detail,
+      showActions: false,
+      blockId: block.id,
+    }),
+    true,
+  );
+  md.isTrusted = false;
   return md;
 }
 

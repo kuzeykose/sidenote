@@ -23,7 +23,7 @@ describe('bracket SVG / unicode planners', () => {
       startLine: block.startLine,
       endLine: block.endLine,
       depth: block.depth,
-      description: block.summary,
+      description: block.label,
       firstLineChars: block.firstLineChars,
       lastLineChars: block.lastLineChars,
     })),
@@ -78,7 +78,7 @@ describe('bracket SVG / unicode planners', () => {
 describe('hover markdown', () => {
   it('includes command URIs for Full/Truncate and omits them in Bracket-only', () => {
     const withActions = buildHoverMarkdown({
-      summary: 'one-liner',
+      label: 'one-liner',
       detail: 'longer detail\npercent is 0–100.\nInputs: total.',
       showActions: true,
       blockId: 'applyDiscount',
@@ -88,12 +88,12 @@ describe('hover markdown', () => {
     expect(withActions).toContain(`command:${SPIKE_COPY_COMMAND}?`);
 
     const compact = buildHoverMarkdown({
-      summary: 'one-liner',
+      label: 'one-liner',
       detail: 'longer detail',
       showActions: false,
       blockId: 'applyDiscount',
     });
-    expect(compact).toBe('one-liner');
+    expect(compact).toBe('longer detail');
     expect(compact).not.toContain('command:');
   });
 });
