@@ -31,6 +31,13 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "sidenote.explainBusy",
+        "title": "Explaining…",
+        "category": "Sidenote",
+        "icon": "$(loading~spin)",
+        "enablement": "false"
+      },
+      {
         "command": "sidenote.explainSelection",
         "title": "Explain selection",
         "category": "Sidenote"
@@ -51,7 +58,18 @@
         {
           "command": "sidenote.explainFile",
           "group": "navigation",
-          "when": "editorIsOpen"
+          "when": "editorIsOpen && !sidenote.explaining"
+        },
+        {
+          "command": "sidenote.explainBusy",
+          "group": "navigation",
+          "when": "editorIsOpen && sidenote.explaining"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "sidenote.explainBusy",
+          "when": "false"
         }
       ]
     },

@@ -90,6 +90,38 @@ export enum ProgressLocation {
   Notification = 15,
 }
 
+export class CancellationTokenSource {
+  private listeners: Array<() => unknown> = [];
+  readonly token: {
+    isCancellationRequested: boolean;
+    onCancellationRequested: (listener: () => unknown) => { dispose(): void };
+  };
+
+  constructor() {
+    this.token = {
+      isCancellationRequested: false,
+      onCancellationRequested: (listener: () => unknown) => {
+        this.listeners.push(listener);
+        return { dispose() {} };
+      },
+    };
+  }
+
+  cancel(): void {
+    if (this.token.isCancellationRequested) {
+      return;
+    }
+    this.token.isCancellationRequested = true;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  dispose(): void {
+    this.listeners = [];
+  }
+}
+
 const disposable = () => ({ dispose() {} });
 
 export const window = {
@@ -126,6 +158,22 @@ export const window = {
   onDidChangeVisibleTextEditors: () => disposable(),
 };
 
+export class Disposable {
+  constructor(private readonly callOnDispose?: () => void) {}
+
+  dispose(): void {
+    this.callOnDispose?.();
+  }
+
+  static from(...disposables: Array<{ dispose(): void }>): Disposable {
+    return new Disposable(() => {
+      for (const item of disposables) {
+        item.dispose();
+      }
+    });
+  }
+}
+
 export const workspace = {
   getConfiguration: () => ({ get: (_key: string, fallback?: unknown) => fallback }),
   openTextDocument: async () => ({
@@ -137,6 +185,7 @@ export const workspace = {
   workspaceFolders: [] as { uri: Uri }[],
   onDidChangeTextDocument: () => disposable(),
   onDidChangeConfiguration: () => disposable(),
+  onDidCloseTextDocument: () => disposable(),
 };
 
 export const languages = {

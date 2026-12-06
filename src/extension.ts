@@ -28,7 +28,7 @@ import {
 } from './render/decorations';
 import { registerHover } from './render/hover';
 import { computeLayout } from './render/layout';
-import { getFileState } from './state';
+import { getFileState, isExplaining, loadingMessage } from './state';
 
 /** Architecture stubs from #1. Later issues replace these with real wiring. */
 export const architectureModules = {
@@ -69,6 +69,9 @@ export type SidenoteExtensionApi = {
   lastMarginRender: () => RenderDecorationsResult | undefined;
   lastExplain: typeof lastExplainCommand;
   setTestProvider: (provider: LlmProvider | undefined) => void;
+  isExplaining: typeof isExplaining;
+  loadingMessage: typeof loadingMessage;
+  getFileState: typeof getFileState;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -93,6 +96,9 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     lastMarginRender,
     lastExplain: lastExplainCommand,
     setTestProvider,
+    isExplaining,
+    loadingMessage,
+    getFileState,
   };
 }
 
