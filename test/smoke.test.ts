@@ -9,7 +9,8 @@ import { getConfig } from '../src/config';
 import { createAnthropicProvider } from '../src/llm/anthropic';
 import { createClaudeCodeProvider } from '../src/llm/claudeCode';
 import { createOpenAIProvider } from '../src/llm/openai';
-import { buildPrompt } from '../src/llm/prompt';
+import { describeUncachedBlocks } from '../src/llm/batch';
+import { buildPrompt, parseBlockResponse } from '../src/llm/prompt';
 import { getProvider } from '../src/llm/provider';
 import { renderDecorations } from '../src/render/decorations';
 import { registerHover } from '../src/render/hover';
@@ -28,6 +29,7 @@ const architectureFiles = [
   'src/llm/anthropic.ts',
   'src/llm/claudeCode.ts',
   'src/llm/prompt.ts',
+  'src/llm/batch.ts',
   'src/cache/store.ts',
   'src/render/decorations.ts',
   'src/render/layout.ts',
@@ -63,6 +65,8 @@ describe('scaffold', () => {
     expect(typeof createAnthropicProvider).toBe('function');
     expect(typeof createClaudeCodeProvider).toBe('function');
     expect(typeof buildPrompt).toBe('function');
+    expect(typeof parseBlockResponse).toBe('function');
+    expect(typeof describeUncachedBlocks).toBe('function');
     expect(typeof lookup).toBe('function');
     expect(typeof write).toBe('function');
     expect(typeof clear).toBe('function');

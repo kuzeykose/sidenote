@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
-import { clear, lookup, write } from './cache/store';
+import { clear, initializeCache, lookup, write } from './cache/store';
 import { registerCommands } from './commands';
 import {
   CONFIG_SECTION,
@@ -15,7 +15,8 @@ import {
 import { createAnthropicProvider } from './llm/anthropic';
 import { createClaudeCodeProvider } from './llm/claudeCode';
 import { createOpenAIProvider } from './llm/openai';
-import { buildPrompt } from './llm/prompt';
+import { describeUncachedBlocks } from './llm/batch';
+import { buildPrompt, parseBlockResponse } from './llm/prompt';
 import { getProvider } from './llm/provider';
 import {
   lastMarginRender,
@@ -40,6 +41,8 @@ export const architectureModules = {
   createClaudeCodeProvider,
   createOpenAIProvider,
   buildPrompt,
+  parseBlockResponse,
+  describeUncachedBlocks,
   getProvider,
   renderDecorations,
   registerHover,
@@ -69,6 +72,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     getSection: () => vscode.workspace.getConfiguration(CONFIG_SECTION),
     secrets: context.secrets,
   });
+  initializeCache(context.workspaceState);
   registerCommands(context);
   registerRenderer(context);
 
