@@ -223,7 +223,7 @@ function toLayoutBlocks(blocks: readonly LocatedSpikeBlock[]) {
     startLine: block.startLine,
     endLine: block.endLine,
     depth: block.depth,
-    description: block.summary,
+    description: block.label,
     firstLineChars: block.firstLineChars,
     lastLineChars: block.lastLineChars,
   }));

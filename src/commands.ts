@@ -5,6 +5,7 @@ import {
   CLAUDE_CODE_NO_API_KEY_MESSAGE,
   KEY_BASED_PROVIDER_IDS,
   PROVIDER_LABELS,
+  getApiKey,
   getConfig,
   providerNeedsApiKey,
   setOrClearApiKey,
@@ -12,46 +13,54 @@ import {
   type ApiKeyCommandUi,
   type ProviderId,
 } from './config';
-import { SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND } from './render/hover';
-import { explanationsForFileName } from './render/fixtureExplanations';
-import { renderDecorations } from './render/decorations';
 import {
-  clearSpike,
-  copySpikeDescription,
-  promptAndRenderSpike,
-  regenerateSpikeBlock,
-} from './render/spike';
+  canSendExplain,
+  explainBlocks,
+  resolveExplainProvider,
+  selectBlocksForExplain,
+  type ExplainBlocksResult,
+  type ExplainScope,
+} from './explain';
+import { abortSignalFromCancellationToken, isLlmError } from './llm/provider';
+import { renderDecorations, type RenderDecorationsResult } from './render/decorations';
 
 export const COMMANDS = {
   explainFile: 'sidenote.explainFile',
   explainSelection: 'sidenote.explainSelection',
   setApiKey: 'sidenote.setApiKey',
   clearCache: 'sidenote.clearCache',
-  spikeRender: 'sidenote.spikeRender',
-  spikeClear: 'sidenote.spikeClear',
-  previewMargin: 'sidenote.previewMargin',
 } as const;
 
-export function registerCommands(context: vscode.ExtensionContext): void {
-  const output = vscode.window.createOutputChannel('Sidenote Spike');
+export type ExplainCommandResult = ExplainBlocksResult & {
+  decorationCount: number;
+  explainedCount: number;
+  stage: RenderDecorationsResult['stage'];
+};
 
+let extensionContext: vscode.ExtensionContext | undefined;
+let lastExplain: ExplainCommandResult | undefined;
+
+export function lastExplainCommand(): ExplainCommandResult | undefined {
+  return lastExplain;
+}
+
+export function registerCommands(context: vscode.ExtensionContext): void {
+  extensionContext = context;
   context.subscriptions.push(
-    output,
-    vscode.commands.registerCommand(COMMANDS.explainFile, explainFile),
-    vscode.commands.registerCommand(COMMANDS.explainSelection, explainSelection),
+    vscode.commands.registerCommand(COMMANDS.explainFile, () => explainFile()),
+    vscode.commands.registerCommand(COMMANDS.explainSelection, () => explainSelection()),
     vscode.commands.registerCommand(COMMANDS.setApiKey, () => setApiKey(context)),
     vscode.commands.registerCommand(COMMANDS.clearCache, clearCache),
-    vscode.commands.registerCommand(COMMANDS.spikeRender, () => promptAndRenderSpike(context, output)),
-    vscode.commands.registerCommand(COMMANDS.spikeClear, () => clearSpike()),
-    vscode.commands.registerCommand(COMMANDS.previewMargin, () => previewMargin()),
-    vscode.commands.registerCommand(SPIKE_COPY_COMMAND, copySpikeDescription),
-    vscode.commands.registerCommand(SPIKE_REGENERATE_COMMAND, regenerateSpikeBlock),
   );
 }
 
-export async function explainFile(): Promise<void> {}
+export async function explainFile(): Promise<ExplainCommandResult | undefined> {
+  return runExplain('file');
+}
 
-export async function explainSelection(): Promise<void> {}
+export async function explainSelection(): Promise<ExplainCommandResult | undefined> {
+  return runExplain('selection');
+}
 
 export async function setApiKey(context: vscode.ExtensionContext): Promise<void> {
   const { provider } = getConfig();
@@ -89,51 +98,94 @@ export async function setApiKey(context: vscode.ExtensionContext): Promise<void>
 
 export async function clearCache(): Promise<void> {
   await clear();
-  await vscode.window.showInformationMessage(
+  void vscode.window.showInformationMessage(
     'Sidenote cleared cached descriptions for this workspace.',
   );
 }
 
-/**
- * Draw Layout A from canned fixture explanations. Does not call an LLM or
- * the Explain command — those are #13. Used so a Host can see #11 without
- * a cache (#8) or batching (#9).
- */
-export async function previewMargin(): Promise<void> {
+async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | undefined> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    void vscode.window.showWarningMessage('Sidenote: open a file to preview the margin.');
-    return;
+    void vscode.window.showWarningMessage('Sidenote: open a file to explain.');
+    return undefined;
   }
 
-  const fileName = editor.document.fileName || editor.document.uri.path;
-  const explanations = explanationsForFileName(fileName);
-  if (!explanations) {
-    void vscode.window.showWarningMessage(
-      'Sidenote: no injected explanations for this file. Open fixtures/terraform/main.tf, sg.tf, or fixtures/spike-nested.ts.',
+  const { provider } = getConfig();
+  const apiKey = await getApiKey(provider);
+  if (!canSendExplain(provider, apiKey)) {
+    const choice = await vscode.window.showWarningMessage(
+      `Sidenote needs an API key for ${PROVIDER_LABELS[provider]} before it can explain.`,
+      'Set API key',
     );
-    return;
+    if (choice === 'Set API key' && extensionContext) {
+      await setApiKey(extensionContext);
+    }
+    return undefined;
   }
 
   const blocks = await findBlocks(editor.document, {
     executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
   });
-  if (blocks.length === 0) {
-    void vscode.window.showWarningMessage('Sidenote: findBlocks returned no extents to draw.');
-    return;
+  const selected = selectBlocksForExplain(blocks, scope, {
+    startLine: editor.selection.start.line,
+    endLine: editor.selection.end.line,
+  });
+
+  if (selected.length === 0) {
+    void vscode.window.showInformationMessage(
+      scope === 'selection'
+        ? 'Sidenote: no blocks intersect the selection.'
+        : 'Sidenote: no explainable blocks in this file.',
+    );
+    return undefined;
   }
 
-  // 1400px is wide enough that nested Full (36+200+236) fits the fixtures.
-  // The public API cannot read editor pixels (vscode#211579).
-  const editorWidthPx = 1400;
-  const result = renderDecorations(editor, {
-    blocks,
-    explanations,
-    editorWidthPx,
-  });
-  void vscode.window.showInformationMessage(
-    `Sidenote margin: ${result.stage}${result.nestedLanes ? ' nested-lanes' : ''} · ${result.explainedCount} explained · ${result.decorationCount} line decorations · assumed width ${editorWidthPx}px (API cannot read editor px).`,
-  );
+  const fileName = fileNameOf(editor.document);
+  const fileKey = editor.document.uri.toString();
+
+  try {
+    const explained = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Window,
+        title: `Sidenote: Explaining ${fileName}…`,
+        cancellable: true,
+      },
+      async (_progress, token) =>
+        explainBlocks({
+          blocks: selected,
+          fileKey,
+          provider: resolveExplainProvider(),
+          signal: abortSignalFromCancellationToken(token),
+        }),
+    );
+
+    const rendered = renderDecorations(editor, {
+      blocks: selected,
+      explanations: explained.explanations,
+    });
+
+    lastExplain = {
+      ...explained,
+      decorationCount: rendered.decorationCount,
+      explainedCount: rendered.explainedCount,
+      stage: rendered.stage,
+    };
+    return lastExplain;
+  } catch (error) {
+    if (isLlmError(error) && error.kind === 'cancelled') {
+      return undefined;
+    }
+    const message = isLlmError(error)
+      ? error.message
+      : 'Sidenote could not explain this file.';
+    void vscode.window.showWarningMessage(message);
+    return undefined;
+  }
+}
+
+function fileNameOf(document: vscode.TextDocument): string {
+  const path = document.fileName || document.uri.path;
+  return path.replace(/\\/g, '/').split('/').pop() || 'file';
 }
 
 function createVsCodeApiKeyUi(): ApiKeyCommandUi {

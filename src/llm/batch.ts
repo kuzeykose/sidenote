@@ -30,7 +30,7 @@ export type DescribeBlock = {
  */
 export type DescriptionCache = {
   lookup(hash: string): unknown;
-  write(hash: string, description: BlockDescription): void;
+  write(hash: string, description: BlockDescription): void | Promise<void>;
 };
 
 export type DescribeUncachedBlocksInput = {
@@ -60,9 +60,8 @@ export type DescribeUncachedBlocksResult = ParsedBlockResponse & {
 
 const defaultCache: DescriptionCache = {
   lookup: (hash) => storeLookup(hash),
-  write: (hash, description) => {
-    storeWrite(hash, description);
-  },
+  write: (hash, description) =>
+    storeWrite(hash, { label: description.label, detail: description.detail }),
 };
 
 /**
@@ -108,7 +107,7 @@ export async function describeUncachedBlocks(
   const parsed = parseBlockResponse(result.text, requestedIds, input.provider.id);
 
   for (const description of parsed.accepted) {
-    cache.write(description.id, description);
+    await cache.write(description.id, description);
   }
 
   return {

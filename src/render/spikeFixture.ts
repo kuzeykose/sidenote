@@ -1,7 +1,7 @@
 export interface SpikeBlockSpec {
   id: string;
   needle: string;
-  summary: string;
+  label: string;
   detail: string;
 }
 
@@ -59,28 +59,28 @@ export const SPIKE_BLOCK_SPECS: SpikeBlockSpec[] = [
   {
     id: 'processOrder',
     needle: 'export function processOrder',
-    summary: 'Takes an order, discounts it, and charges the customer.',
+    label: 'Takes an order, discounts it, and charges the customer.',
     detail:
       'Filters zero-qty line items, applies coupon math, then charges.\nNaming follows the checkout vocabulary in this module.\nInputs: Order with items, optional coupon, customerId.',
   },
   {
     id: 'applyDiscount',
     needle: 'function applyDiscount',
-    summary: 'Applies the coupon percent when one is present.',
+    label: 'Applies the coupon percent when one is present.',
     detail:
       'Multiplies the running total by (1 − percent/100) when a coupon exists.\npercent is a 0–100 figure, not a fraction.\nInputs: the pre-discount total.',
   },
   {
     id: 'charge',
     needle: 'function charge',
-    summary: 'Sends the discounted total to the payment gateway.',
+    label: 'Sends the discounted total to the payment gateway.',
     detail:
       'Forwards customerId and the already-discounted total.\nDoes not retry or log; the gateway owns that.\nInputs: customerId from the order, discounted total.',
   },
   {
     id: 'listOrders',
     needle: 'export function listOrders',
-    summary: 'Loads every stored order for this customer id.',
+    label: 'Loads every stored order for this customer id.',
     detail:
       'Thin wrapper around the orders table filter.\nNo pagination in this fixture.\nInputs: customerId.',
   },
@@ -91,7 +91,7 @@ export interface LocatedSpikeBlock {
   startLine: number;
   endLine: number;
   depth: number;
-  summary: string;
+  label: string;
   detail: string;
   firstLineChars: number;
   lastLineChars: number;
@@ -114,7 +114,7 @@ export function locateSpikeBlocks(
       startLine: range.startLine,
       endLine: range.endLine,
       depth: 0,
-      summary: spec.summary,
+      label: spec.label,
       detail: spec.detail,
       firstLineChars: visibleCount(lineAt(source, range.startLine), tabSize),
       lastLineChars: visibleCount(lineAt(source, range.endLine), tabSize),

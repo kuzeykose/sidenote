@@ -8,28 +8,28 @@ export const SPIKE_COPY_COMMAND = 'sidenote.spikeCopy';
 export const SPIKE_REGENERATE_COMMAND = 'sidenote.spikeRegenerate';
 
 export interface HoverInput {
-  summary: string;
+  label: string;
   detail: string;
-  /** Full / Truncate show actions. Bracket-only is summary only. */
+  /** Spike Full / Truncate show action links. Product hovers omit them. */
   showActions: boolean;
   blockId: string;
 }
 
 export function buildHoverMarkdown(input: HoverInput): string {
+  const body = markdownParagraphs(input.detail.trim() || input.label);
   if (!input.showActions) {
-    return input.summary;
+    return body;
   }
 
   const args = encodeURIComponent(
     JSON.stringify([
       {
         id: input.blockId,
-        text: input.detail || input.summary,
+        text: input.detail || input.label,
       },
     ]),
   );
 
-  const body = markdownParagraphs(input.detail.trim() || input.summary);
   return [
     body,
     '',

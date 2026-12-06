@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
 import { clear, initializeCache, lookup, write } from './cache/store';
-import { registerCommands } from './commands';
+import { lastExplainCommand, registerCommands } from './commands';
 import {
   CONFIG_SECTION,
   deleteApiKey,
@@ -12,12 +12,13 @@ import {
   writeApiKey,
   type ProviderId,
 } from './config';
+import { explainBlocks, setTestProvider } from './explain';
 import { createAnthropicProvider } from './llm/anthropic';
 import { createClaudeCodeProvider } from './llm/claudeCode';
 import { createOpenAIProvider } from './llm/openai';
 import { describeUncachedBlocks } from './llm/batch';
 import { buildPrompt, parseBlockResponse } from './llm/prompt';
-import { getProvider } from './llm/provider';
+import { getProvider, type LlmProvider } from './llm/provider';
 import {
   lastMarginRender,
   registerRenderer,
@@ -43,6 +44,7 @@ export const architectureModules = {
   buildPrompt,
   parseBlockResponse,
   describeUncachedBlocks,
+  explainBlocks,
   getProvider,
   renderDecorations,
   registerHover,
@@ -65,6 +67,8 @@ export type SidenoteExtensionApi = {
     input: RenderDecorationsInput,
   ) => RenderDecorationsResult;
   lastMarginRender: () => RenderDecorationsResult | undefined;
+  lastExplain: typeof lastExplainCommand;
+  setTestProvider: (provider: LlmProvider | undefined) => void;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -87,10 +91,14 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     }),
     renderDecorations,
     lastMarginRender,
+    lastExplain: lastExplainCommand,
+    setTestProvider,
   };
 }
 
-export function deactivate(): void {}
+export function deactivate(): void {
+  setTestProvider(undefined);
+}
 
 function snapshotMemento(memento: vscode.Memento): Record<string, unknown> {
   const snapshot: Record<string, unknown> = {};

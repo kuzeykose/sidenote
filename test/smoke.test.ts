@@ -9,6 +9,7 @@ import { getConfig } from '../src/config';
 import { createAnthropicProvider } from '../src/llm/anthropic';
 import { createClaudeCodeProvider } from '../src/llm/claudeCode';
 import { createOpenAIProvider } from '../src/llm/openai';
+import { explainBlocks } from '../src/explain';
 import { describeUncachedBlocks } from '../src/llm/batch';
 import { buildPrompt, parseBlockResponse } from '../src/llm/prompt';
 import { getProvider } from '../src/llm/provider';
@@ -30,6 +31,7 @@ const architectureFiles = [
   'src/llm/claudeCode.ts',
   'src/llm/prompt.ts',
   'src/llm/batch.ts',
+  'src/explain.ts',
   'src/cache/store.ts',
   'src/render/decorations.ts',
   'src/render/layout.ts',
@@ -67,6 +69,7 @@ describe('scaffold', () => {
     expect(typeof buildPrompt).toBe('function');
     expect(typeof parseBlockResponse).toBe('function');
     expect(typeof describeUncachedBlocks).toBe('function');
+    expect(typeof explainBlocks).toBe('function');
     expect(typeof lookup).toBe('function');
     expect(typeof write).toBe('function');
     expect(typeof clear).toBe('function');
@@ -81,7 +84,11 @@ describe('scaffold', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
       main: string;
       engines: { vscode: string };
-      contributes: { commands: { command: string }[] };
+      activationEvents: string[];
+      contributes: {
+        commands: { command: string }[];
+        menus: { 'editor/title': Array<{ command: string }> };
+      };
     };
 
     expect(pkg.main).toBe('./dist/extension.js');
@@ -91,9 +98,11 @@ describe('scaffold', () => {
       'sidenote.explainSelection',
       'sidenote.setApiKey',
       'sidenote.clearCache',
-      'sidenote.spikeRender',
-      'sidenote.spikeClear',
-      'sidenote.previewMargin',
     ]);
+    expect(pkg.activationEvents).not.toContain('onCommand:sidenote.spikeRender');
+    expect(pkg.activationEvents).not.toContain('onCommand:sidenote.previewMargin');
+    expect(
+      pkg.contributes.menus['editor/title'].some((item) => item.command === 'sidenote.explainFile'),
+    ).toBe(true);
   });
 });

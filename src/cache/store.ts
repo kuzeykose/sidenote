@@ -70,8 +70,10 @@ function readMap(state: WorkspaceStateLike): Record<string, CachedDescription> {
 }
 
 /**
- * Normalize a stored value. Legacy plain strings (from the first #8 shape)
- * become `{ label: s, detail: '' }`. Unreadable values are a miss.
+ * Normalize a stored value. Legacy shapes still read:
+ * - a plain string → `{ label: s, detail: '' }`
+ * - `{ summary, detail }` from the renderer spike → `{ label: summary, detail }`
+ * Unreadable values are a miss.
  */
 function parseDescription(value: unknown): CachedDescription | undefined {
   if (typeof value === 'string') {
@@ -82,11 +84,17 @@ function parseDescription(value: unknown): CachedDescription | undefined {
   }
 
   const record = value as Record<string, unknown>;
-  if (typeof record.label !== 'string') {
+  const label =
+    typeof record.label === 'string'
+      ? record.label
+      : typeof record.summary === 'string'
+        ? record.summary
+        : undefined;
+  if (label === undefined) {
     return undefined;
   }
   return {
-    label: record.label,
+    label,
     detail: typeof record.detail === 'string' ? record.detail : '',
   };
 }

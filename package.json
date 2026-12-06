@@ -19,10 +19,7 @@
     "onCommand:sidenote.explainFile",
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
-    "onCommand:sidenote.clearCache",
-      "onCommand:sidenote.spikeRender",
-      "onCommand:sidenote.spikeClear",
-      "onCommand:sidenote.previewMargin"
+    "onCommand:sidenote.clearCache"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -46,21 +43,6 @@
       {
         "command": "sidenote.clearCache",
         "title": "Clear cache",
-        "category": "Sidenote"
-      },
-      {
-        "command": "sidenote.spikeRender",
-        "title": "Spike: render right-margin prototype",
-        "category": "Sidenote"
-      },
-      {
-        "command": "sidenote.spikeClear",
-        "title": "Spike: clear decorations",
-        "category": "Sidenote"
-      },
-      {
-        "command": "sidenote.previewMargin",
-        "title": "Preview margin (fixture explanations)",
         "category": "Sidenote"
       }
     ],
