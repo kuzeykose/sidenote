@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLineSvg,
   buildLineUnicode,
+  lineSvgAttachmentSize,
   planLineDrawings,
   svgDataUri,
 } from '../src/render/bracketSvg';
@@ -73,9 +74,17 @@ describe('bracket SVG / unicode planners', () => {
     expect(mid).toBeDefined();
     const svg = buildLineSvg(mid!);
     expect(svg).toContain(`viewBox="0 0 ${mid!.width} ${mid!.height}"`);
+    expect(svg).toContain('preserveAspectRatio="none"');
     expect(svg).toContain(`height="${mid!.height}" fill="#`);
     expect(svg).not.toContain('stroke-dasharray');
     expect(svg).not.toMatch(/<line[^>]*y1="0"[^>]*y2="19"/);
+
+    // Slice CSS height follows the host line box — not the px guess.
+    expect(lineSvgAttachmentSize(mid!)).toEqual({
+      width: `${mid!.width}px`,
+      height: '1lh',
+      margin: '0 0 0 0',
+    });
   });
 
   it('dims a stale sibling independently and draws a stale dot on its label', () => {

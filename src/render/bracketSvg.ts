@@ -125,9 +125,27 @@ export function planLineDrawings(
   return models;
 }
 
+/**
+ * CSS box for a per-line SVG slice. Height is `1lh` (the host row), not our
+ * px estimate — extensions cannot read the editor’s computed line height.
+ * Width stays in px so lane geometry still matches layout math. The SVG uses
+ * preserveAspectRatio=none so the stem stretches to fill that box.
+ */
+export function lineSvgAttachmentSize(model: Pick<LineDrawModel, 'width' | 'height'>): {
+  width: string;
+  height: string;
+  margin: string;
+} {
+  return {
+    width: `${Math.max(1, model.width)}px`,
+    height: '1lh',
+    margin: '0 0 0 0',
+  };
+}
+
 export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): string {
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${model.width}" height="${model.height}" viewBox="0 0 ${model.width} ${model.height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${model.width}" height="${model.height}" viewBox="0 0 ${model.width} ${model.height}" preserveAspectRatio="none">`,
     `<g opacity="${model.opacity}">`,
   ];
 

@@ -25,8 +25,12 @@ export function visibleCharCount(text: string, tabSize = 4): number {
 
 /**
  * VS Code `BareFontInfo` golden ratio when `editor.lineHeight` is 0:
- * 1.5 on macOS, 1.35 elsewhere. Using the Linux ratio on Darwin leaves a
- * multi-pixel gap between per-line bracket SVGs (looks dashed).
+ * 1.5 on macOS, 1.35 elsewhere.
+ *
+ * This is only a drawing-coordinate estimate (label baselines inside the SVG).
+ * The on-screen slice height must NOT rely on this value — decorations use
+ * CSS `1lh` so they match the host row. Guessing px here is what made brackets
+ * look dashed whenever Cursor’s real line box disagreed.
  */
 export function goldenLineHeightRatio(platform: NodeJS.Platform = process.platform): number {
   return platform === 'darwin' ? 1.5 : 1.35;
@@ -38,8 +42,6 @@ export function editorLineHeightPx(
   platform: NodeJS.Platform = process.platform,
 ): number {
   if (lineHeightSetting === 0) {
-    // Prefer ceil so per-line SVG slices are never shorter than the host row
-    // (a short slice leaves a visible gap that reads as a dashed bracket).
     return Math.ceil(fontSize * goldenLineHeightRatio(platform));
   }
   if (lineHeightSetting < 8) {

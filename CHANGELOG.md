@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.0.7
+
+### Fixed
+
+- **Dashed vertical bracket (real fix).** There is no public API for the editor’s computed line height in px, so guessing `fontSize × 1.35/1.5` kept missing Cursor’s real row and left gaps between per-line SVGs. Each slice’s CSS height is now `1lh` (the host line box) with `preserveAspectRatio="none"` so the stem fills the row; the px estimate is only for internal label coordinates.
+
 ## 0.0.6
 
 ### Fixed
 
-- **Dashed bracket / empty-box regression.** The 0.0.5 attempt to seal gaps by expanding each SVG with a negative margin broke decoration layout (empty outlined boxes). Vertical bracket stems are now edge-to-edge filled rects (not stroked lines, which clip at the SVG boundary), line-height uses VS Code’s platform golden ratio with `ceil`, and decoration sizing is back to exact row pixels—no overlap hack.
+- **Empty-box regression from 0.0.5.** Reverted SVG negative-margin overlap. Filled-rect stems and golden-ratio px guesses were not enough alone (see 0.0.7).
 
 ## 0.0.5
 
