@@ -4,7 +4,7 @@ Issue: [#3](https://github.com/kuzeykose/sidenote/issues/3). Prototype command: 
 
 This note records what the **public** VS Code / Cursor extension API can and cannot do for locked Layout A. It does **not** pick variant B or C, and it does not replace Layout A.
 
-`ARCHITECTURE.md` is not in the repo (the tree lives in issue #1 / PR #18). `docs/mocks/` is still empty (`.gitkeep` only; mock PNGs are #17). Measurements below come from the issue text that cites `notes.md`, `A-right-margin.png`, `S2-nested.png`, `S3-hover.png`, `S-narrow.png`, `S5-loading.png`, and `S6-stale.png`.
+`ARCHITECTURE.md` is not in the repo (the tree lives in issue #1 / PR #18). Locked screens and measurements are in [`docs/mocks/notes.md`](../mocks/notes.md). Measurements below also cite `A-right-margin.png`, `S2-nested.png`, `S3-hover.png`, `S-narrow.png`, `S5-loading.png`, and `S6-stale.png`.
 
 ## How to run the prototype
 
