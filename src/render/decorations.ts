@@ -1,4 +1,11 @@
 import * as vscode from 'vscode';
+import { findBlocks, flattenBlocks, type Block } from '../blocks/findBlocks';
+import { hashBlock } from '../blocks/hash';
+import {
+  isExplaining,
+  reconcileHashes,
+  staleBlockIds,
+} from '../state';
 import {
   buildLineSvg,
   buildLineUnicode,
@@ -21,6 +28,7 @@ import {
   asExplanationMap,
   innermostBlockId,
   layoutMargin,
+  type BlockExplanation,
   type ExplanationMap,
   type MarginLayout,
   type RenderBlock,
@@ -53,6 +61,11 @@ export interface RenderDecorationsInput {
    * Explain shows loading for the in-flight request as a whole.
    */
   visual?: SpikeVisual;
+  /**
+   * Paths whose content changed after they were explained. Those blocks
+   * dim independently; siblings stay fresh. Typing never calls a provider.
+   */
+  staleBlockIds?: readonly string[];
 }
 
 export interface RenderDecorationsResult {
@@ -67,6 +80,7 @@ export interface RenderDecorationsResult {
   /** Cached hover markdown keyed by block id / path. No provider calls. */
   hovers: Readonly<Record<string, string>>;
   visual: SpikeVisual;
+  staleBlockIds: readonly string[];
 }
 
 interface MarginSession {
@@ -79,10 +93,12 @@ let inlayProvider: vscode.Disposable | undefined;
 let rendererRegistered = false;
 let redrawTimer: ReturnType<typeof setTimeout> | undefined;
 let lastResult: RenderDecorationsResult | undefined;
+const staleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const sessions = new Map<string, MarginSession>();
 
 const REDRAW_DEBOUNCE_MS = 32;
+const STALE_DEBOUNCE_MS = 48;
 
 /**
  * Draw Layout A for explained blocks. Re-render on later caret / visible /
@@ -112,6 +128,11 @@ export function clearDecorations(editor?: vscode.TextEditor): void {
 
 export function lastMarginRender(): RenderDecorationsResult | undefined {
   return lastResult;
+}
+
+export function marginSessionInput(uri: string): RenderDecorationsInput | undefined {
+  const session = sessions.get(uri);
+  return session === undefined ? undefined : { ...session.input };
 }
 
 export function registerRenderer(context: vscode.ExtensionContext): void {
@@ -144,12 +165,19 @@ export function registerRenderer(context: vscode.ExtensionContext): void {
         scheduleRedraw(editor);
       }
     }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      scheduleStaleRefresh(event.document);
+    }),
     {
       dispose() {
         if (redrawTimer !== undefined) {
           clearTimeout(redrawTimer);
           redrawTimer = undefined;
         }
+        for (const timer of staleTimers.values()) {
+          clearTimeout(timer);
+        }
+        staleTimers.clear();
         rendererRegistered = false;
       },
     },
@@ -311,13 +339,24 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
   });
 
   const visual = input.visual ?? 'fresh';
-  const labelled = visual === 'loading' ? withLoadingLabels(layout) : layout;
+  const staleIds = new Set(visual === 'loading' ? [] : (input.staleBlockIds ?? []));
+  const labelled =
+    visual === 'loading'
+      ? withLoadingLabels(layout)
+      : staleIds.size > 0
+        ? withStaleVisuals(layout, staleIds)
+        : layout;
   const caretLine = editor.selection?.active?.line ?? 0;
   const activeBlockId =
-    visual === 'loading' ? undefined : innermostBlockId(labelled.blocks, caretLine);
+    visual === 'loading'
+      ? undefined
+      : innermostBlockId(
+          labelled.blocks.filter((block) => block.visual !== 'stale'),
+          caretLine,
+        );
   const showActions = visual !== 'loading' && labelled.stage !== 'bracket-only';
   const hovers =
-    visual === 'loading' ? {} : hoverMarkdownByBlock(labelled.blocks, showActions);
+    visual === 'loading' ? {} : hoverMarkdownByBlock(labelled.blocks, showActions, staleIds);
   const decorationCount = applyMarginSvg(
     editor,
     labelled,
@@ -333,7 +372,7 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
           if (markdown === undefined) {
             return undefined;
           }
-          return hoverMarkdownString(markdown, showActions);
+          return hoverMarkdownString(markdown, hoverCommandsFor(blockId, showActions, staleIds));
         },
   );
 
@@ -348,8 +387,19 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     labelMaxLines: labelled.labelMaxLines,
     hovers,
     visual,
+    staleBlockIds: [...staleIds],
   };
   return lastResult;
+}
+
+function withStaleVisuals(layout: MarginLayout, staleIds: ReadonlySet<string>): MarginLayout {
+  return {
+    ...layout,
+    blocks: layout.blocks.map((block) => ({
+      ...block,
+      visual: staleIds.has(block.id) ? 'stale' : 'fresh',
+    })),
+  };
 }
 
 /** Two skeleton bars in Full, one in Truncate, none in Bracket-only. */
@@ -411,7 +461,8 @@ function applyMarginSvg(
 }
 
 function scheduleRedraw(editor: vscode.TextEditor): void {
-  if (!sessions.has(editor.document.uri.toString())) {
+  const uri = editor.document.uri.toString();
+  if (!sessions.has(uri) || staleTimers.has(uri)) {
     return;
   }
   if (redrawTimer !== undefined) {
@@ -425,6 +476,84 @@ function scheduleRedraw(editor: vscode.TextEditor): void {
     }
     drawMargin(editor, session.input);
   }, REDRAW_DEBOUNCE_MS);
+}
+
+function scheduleStaleRefresh(document: vscode.TextDocument): void {
+  const uri = document.uri.toString();
+  if (!sessions.has(uri)) {
+    return;
+  }
+  const previous = staleTimers.get(uri);
+  if (previous !== undefined) {
+    clearTimeout(previous);
+  }
+  staleTimers.set(
+    uri,
+    setTimeout(() => {
+      staleTimers.delete(uri);
+      void refreshStaleDecorations(document);
+    }, STALE_DEBOUNCE_MS),
+  );
+}
+
+/**
+ * Re-hash explained blocks after an edit and dim the ones whose source
+ * changed. Never calls a provider. Exported for unit tests.
+ */
+export async function refreshStaleDecorations(document: vscode.TextDocument): Promise<void> {
+  const uri = document.uri.toString();
+  const session = sessions.get(uri);
+  if (!session || session.input.visual === 'loading' || isExplaining(uri)) {
+    return;
+  }
+  const editor = editorFor(uri);
+  if (!editor) {
+    return;
+  }
+
+  const blocks = await findBlocks(document, {
+    executeCommand: (command, ...rest) => vscode.commands.executeCommand(command, ...rest),
+  });
+  const hashes = hashesFor(blocks, uri);
+  reconcileHashes(uri, hashes);
+
+  const kept: Record<string, BlockExplanation> = {};
+  for (const [id, explanation] of asExplanationMap(session.input.explanations)) {
+    if (hashes.has(id)) {
+      kept[id] = explanation;
+    }
+  }
+
+  renderDecorations(editor, {
+    ...session.input,
+    blocks,
+    explanations: kept,
+    visual: 'fresh',
+    staleBlockIds: staleBlockIds(uri),
+  });
+}
+
+function hashesFor(blocks: readonly Block[], fileKey: string): Map<string, string> {
+  return new Map(
+    flattenBlocks(blocks).map((block) => [
+      block.path,
+      hashBlock({
+        source: block.source,
+        languageId: block.languageId,
+        path: block.path,
+        fileKey,
+      }),
+    ]),
+  );
+}
+
+function editorFor(uri: string): vscode.TextEditor | undefined {
+  return (
+    vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === uri) ??
+    (vscode.window.activeTextEditor?.document.uri.toString() === uri
+      ? vscode.window.activeTextEditor
+      : undefined)
+  );
 }
 
 function ensureTypes(): void {
@@ -460,6 +589,7 @@ function applyWash(
 function hoverMarkdownByBlock(
   blocks: readonly { id: string; description: string; detail: string }[],
   showActions: boolean,
+  staleIds: ReadonlySet<string>,
 ): Record<string, string> {
   const hovers: Record<string, string> = {};
   for (const block of blocks) {
@@ -468,6 +598,7 @@ function hoverMarkdownByBlock(
       detail: block.detail,
       showActions,
       blockId: block.id,
+      stale: staleIds.has(block.id),
     });
   }
   return hovers;
@@ -484,15 +615,27 @@ function decorationHover(
       showActions,
       blockId: block.id,
     }),
-    showActions,
+    showActions ? [COPY_COMMAND, REGENERATE_COMMAND] : [],
   );
 }
 
-function hoverMarkdownString(markdown: string, showActions: boolean): vscode.MarkdownString {
+function hoverCommandsFor(
+  blockId: string,
+  showActions: boolean,
+  staleIds: ReadonlySet<string>,
+): readonly string[] {
+  if (staleIds.has(blockId)) {
+    return [REGENERATE_COMMAND];
+  }
+  return showActions ? [COPY_COMMAND, REGENERATE_COMMAND] : [];
+}
+
+function hoverMarkdownString(
+  markdown: string,
+  enabledCommands: readonly string[],
+): vscode.MarkdownString {
   const md = new vscode.MarkdownString(markdown, true);
-  md.isTrusted = showActions
-    ? { enabledCommands: [COPY_COMMAND, REGENERATE_COMMAND] }
-    : false;
+  md.isTrusted = enabledCommands.length > 0 ? { enabledCommands: [...enabledCommands] } : false;
   return md;
 }
 

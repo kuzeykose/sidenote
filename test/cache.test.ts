@@ -8,6 +8,7 @@ import {
   clear,
   initializeCache,
   lookup,
+  remove,
   write,
   type CachedDescription,
   type WorkspaceStateLike,
@@ -222,6 +223,28 @@ describe('explanation cache (workspaceState)', () => {
       true,
     );
     expect(JSON.stringify(Object.fromEntries(state.data))).not.toMatch(/sk-|apiKey|secret/i);
+  });
+});
+
+describe('remove cache entry', () => {
+  it('drops one hash and leaves the others', async () => {
+    const state = new MemoryMemento();
+    const bucket = hashBlock(sampleBlock());
+    const variable = hashBlock(
+      sampleBlock({
+        path: 'variable.environments',
+        source: 'variable "environments" {\n  type = list(string)\n}',
+      }),
+    );
+
+    await write(bucket, desc('bucket'), state);
+    await write(variable, desc('envs'), state);
+    await remove(bucket, state);
+
+    expect(lookup(bucket, state)).toBeUndefined();
+    expect(lookup(variable, state)).toEqual(desc('envs'));
+    await remove(bucket, state);
+    expect(lookup(variable, state)).toEqual(desc('envs'));
   });
 });
 

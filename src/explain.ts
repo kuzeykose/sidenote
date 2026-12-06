@@ -6,7 +6,7 @@ import type { BlockDescription } from './llm/prompt';
 import { getProvider, type LlmProvider } from './llm/provider';
 import type { BlockExplanation } from './render/margin';
 
-export type ExplainScope = 'file' | 'selection';
+export type ExplainScope = 'file' | 'selection' | 'block';
 
 /** Inclusive 0-based line range; a caret is `startLine === endLine`. */
 export type LineRange = {
@@ -56,7 +56,16 @@ export function selectBlocksForExplain(
   blocks: readonly Block[],
   scope: ExplainScope,
   selection?: LineRange,
+  blockPath?: string,
 ): Block[] {
+  if (scope === 'block') {
+    if (blockPath === undefined || blockPath.length === 0) {
+      return [];
+    }
+    const match = flattenBlocks(blocks).find((block) => block.path === blockPath);
+    return match === undefined ? [] : [{ ...match, children: [] }];
+  }
+
   if (scope === 'file' || selection === undefined) {
     return [...blocks];
   }

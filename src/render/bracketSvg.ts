@@ -1,6 +1,8 @@
 import { LAYOUT, type LayoutStage } from './layout';
 import { LABEL } from './labels';
 
+export type SpikeVisual = 'fresh' | 'loading' | 'stale';
+
 export interface LabelledLayoutBlock {
   id: string;
   startLine: number;
@@ -12,6 +14,8 @@ export interface LabelledLayoutBlock {
   armStartLastPx: number;
   labelLines: readonly string[];
   labelStartLine: number;
+  /** Per-block visual; falls back to the file-level `planLineDrawings` visual. */
+  visual?: SpikeVisual;
 }
 
 export interface LabelledLayout {
@@ -19,14 +23,14 @@ export interface LabelledLayout {
   blocks: readonly LabelledLayoutBlock[];
 }
 
-export type SpikeVisual = 'fresh' | 'loading' | 'stale';
-
 export type BracketRole = 'single' | 'first' | 'middle' | 'last';
 
 export interface LineLabelDraw {
   text: string;
   x: number;
   skeletonWidthPx: number;
+  stale: boolean;
+  opacity: number;
 }
 
 export interface LineSegmentDraw {
@@ -36,6 +40,8 @@ export interface LineSegmentDraw {
   armStartX: number;
   strokeWidth: number;
   color: string;
+  stale: boolean;
+  opacity: number;
 }
 
 export interface LineDrawModel {
@@ -91,6 +97,7 @@ export function planLineDrawings(
     const labels = covering.flatMap((block) =>
       labelsFor(block, line, lineEndPx, layout.stage, visual),
     );
+    const lineVisual = visualForCovering(covering, visual);
 
     let contentRight = 1;
     for (const segment of segments) {
@@ -108,8 +115,8 @@ export function planLineDrawings(
       lineEndPx,
       width: Math.ceil(contentRight + 8),
       height: Math.max(1, Math.round(lineHeightPx)),
-      opacity: visual === 'stale' ? 0.45 : visual === 'loading' ? 0.55 : 1,
-      visual,
+      opacity: lineVisual === 'stale' ? 0.5 : lineVisual === 'loading' ? 0.55 : 1,
+      visual: lineVisual,
       segments,
       labels,
       hoverBlockId: innermostCoveringId(covering),
@@ -125,7 +132,8 @@ export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): stri
   ];
 
   for (const segment of model.segments) {
-    parts.push(bracketPaths(segment, model.height, model.visual));
+    const path = bracketPaths(segment, model.height, model.visual);
+    parts.push(withOpacity(path, segment.opacity, model.opacity));
   }
 
   if (model.visual === 'loading') {
@@ -138,11 +146,20 @@ export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): stri
   } else {
     for (const label of model.labels) {
       const fill =
-        labelBelongsTo(model, label, activeBlockId) ? COLORS.labelActive : COLORS.labelInactive;
+        !label.stale && labelBelongsTo(model, label, activeBlockId)
+          ? COLORS.labelActive
+          : COLORS.labelInactive;
       const y = Math.round(model.height * 0.72);
-      parts.push(
+      const pieces: string[] = [];
+      if (label.stale) {
+        const cx = Math.max(2, label.x - 6).toFixed(1);
+        const cy = (y - 4).toFixed(1);
+        pieces.push(`<circle cx="${cx}" cy="${cy}" r="2" fill="${COLORS.labelInactive}"/>`);
+      }
+      pieces.push(
         `<text x="${label.x.toFixed(1)}" y="${y}" fill="${fill}" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-style="italic">${escapeXml(label.text)}</text>`,
       );
+      parts.push(withOpacity(pieces.join(''), label.opacity, model.opacity));
     }
   }
 
@@ -199,14 +216,19 @@ function segmentFor(
   const role = roleFor(block, line);
   const armStartAbsolute =
     role === 'last' ? block.armStartLastPx : block.armStartFirstPx;
-  const active = visual === 'fresh' && block.id === activeBlockId;
+  const blockVisual = block.visual ?? visual;
+  const stale = blockVisual === 'stale';
+  const loading = visual === 'loading' || blockVisual === 'loading';
+  const active = !stale && !loading && visual === 'fresh' && block.id === activeBlockId;
   return {
     id: block.id,
     role,
     barX: Math.max(1, block.barXPx - lineEndPx),
     armStartX: Math.max(0, armStartAbsolute - lineEndPx),
     strokeWidth: active ? ACTIVE_STROKE : INACTIVE_STROKE,
-    color: visual === 'loading' ? COLORS.bracketInactive : active ? COLORS.bracketActive : COLORS.bracketInactive,
+    color: loading ? COLORS.bracketInactive : active ? COLORS.bracketActive : COLORS.bracketInactive,
+    stale,
+    opacity: stale && visual !== 'stale' ? 0.5 : 1,
   };
 }
 
@@ -225,13 +247,36 @@ function labelsFor(
     return [];
   }
   const widths = visual === 'loading' ? [0.88, 0.62] : [];
+  const stale = (block.visual ?? visual) === 'stale';
   return [
     {
       text: block.labelLines[index] ?? '',
       x: Math.max(0, block.labelXPx - lineEndPx),
       skeletonWidthPx: block.labelWidthPx * (widths[index] ?? 0.75),
+      stale,
+      opacity: stale && visual !== 'stale' ? 0.5 : 1,
     },
   ];
+}
+
+function visualForCovering(
+  covering: readonly LabelledLayoutBlock[],
+  visual: SpikeVisual,
+): SpikeVisual {
+  if (visual === 'loading') {
+    return 'loading';
+  }
+  if (covering.length > 0 && covering.every((block) => (block.visual ?? visual) === 'stale')) {
+    return 'stale';
+  }
+  return 'fresh';
+}
+
+function withOpacity(markup: string, elementOpacity: number, lineOpacity: number): string {
+  if (elementOpacity === 1 || lineOpacity !== 1) {
+    return markup;
+  }
+  return `<g opacity="${elementOpacity}">${markup}</g>`;
 }
 
 function bracketPaths(segment: LineSegmentDraw, height: number, visual: SpikeVisual): string {

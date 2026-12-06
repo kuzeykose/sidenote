@@ -60,6 +60,41 @@ describe('bracket SVG / unicode planners', () => {
     expect(loadingSvg).not.toContain('<text');
   });
 
+  it('dims a stale sibling independently and draws a stale dot on its label', () => {
+    const mixed = {
+      ...layout,
+      blocks: layout.blocks.map((block) =>
+        block.id === 'applyDiscount' ? { ...block, visual: 'stale' as const } : block,
+      ),
+    };
+    const models = planLineDrawings(mixed, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', undefined);
+    const staleFirst = models.find((model) =>
+      model.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'first'),
+    );
+    const staleLabeled = models.find((model) =>
+      model.labels.some((label) => label.stale && label.text.length > 0),
+    );
+    const parentOnly = models.find(
+      (model) =>
+        model.segments.some((segment) => segment.id === 'processOrder') &&
+        !model.segments.some((segment) => segment.id === 'applyDiscount'),
+    );
+    expect(staleFirst).toBeDefined();
+    expect(staleFirst?.segments.find((segment) => segment.id === 'applyDiscount')?.stale).toBe(true);
+    expect(staleLabeled).toBeDefined();
+    expect(staleLabeled?.labels.some((label) => label.stale)).toBe(true);
+
+    const staleSvg = buildLineSvg(staleLabeled!);
+    expect(staleSvg).toContain('<circle');
+    expect(staleSvg).toContain('opacity="0.5"');
+    expect(staleSvg).toContain('fill="#707070"');
+
+    expect(parentOnly).toBeDefined();
+    const parentSvg = buildLineSvg(parentOnly!);
+    expect(parentSvg).not.toContain('<circle');
+    expect(parentSvg).toContain('opacity="1"');
+  });
+
   it('unicode mode emits box-drawing in a single after-string per line', () => {
     const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', undefined);
     const firstInner = models.find((model) =>
