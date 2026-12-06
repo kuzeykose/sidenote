@@ -148,8 +148,13 @@ export const commands = {
   executeCommand: async () => undefined,
 };
 
+let clipboardText = '';
+
 export const env = {
   clipboard: {
-    writeText: async () => undefined,
+    writeText: async (text: string) => {
+      clipboardText = text;
+    },
+    readText: async () => clipboardText,
   },
 };
