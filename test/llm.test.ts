@@ -19,9 +19,12 @@ import {
   createAnthropicProvider,
 } from '../src/llm/anthropic';
 import {
+  augmentClaudeCodeEnv,
   buildClaudeCodeArgs,
   claudeCodeCandidatePaths,
   createClaudeCodeProvider,
+  nvmCurrentBinDir,
+  resolveClaudeCodeCwd,
 } from '../src/llm/claudeCode';
 import { createOpenAIProvider, OPENAI_DEFAULT_BASE_URL } from '../src/llm/openai';
 import {
@@ -197,6 +200,9 @@ function createFakeChild(plan: FakeSpawnPlan): FakeChild {
       return;
     }
     if (plan.hang) {
+      if (plan.stderr !== undefined) {
+        stderr.write(plan.stderr);
+      }
       return;
     }
     if (plan.stdout !== undefined) {
@@ -503,19 +509,48 @@ describe('Claude Code request shape', () => {
     expect(result.text).toBe('{"ids":["c"]}');
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(calls[0]?.command).toBe('claude');
-    expect(calls[0]?.args).toEqual(['-p', '--output-format', 'json', '--tools', '']);
+    expect(calls[0]?.args).toEqual([
+      '-p',
+      '--output-format',
+      'json',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+    ]);
     expect(calls[0]?.args).toEqual(buildClaudeCodeArgs(''));
     expect(calls[0]?.options).toMatchObject({ shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    expect(calls[0]?.options?.cwd).toBeTruthy();
     expect(calls[0]?.options?.shell).toBe(false);
     expect(calls[0]?.args).not.toContain(prompt);
     await vi.waitFor(() => expect(calls[0]?.child.stdinData).toBe(prompt));
+  });
+
+  it('defaults the wait to 180s from sidenote.timeoutSeconds', async () => {
+    await setup({ provider: 'claude-code' });
+    const logs: string[] = [];
+    const { spawn } = successfulClaudeSpawn();
+    await createClaudeCodeProvider({ spawn, homedir: () => home, log: (line) => logs.push(line) }).send({
+      prompt: '{}',
+    });
+    expect(logs).toContain('timeoutMs: 180000');
   });
 
   it('passes --model only when sidenote.model is set', async () => {
     await setup({ provider: 'claude-code', model: 'sonnet' });
     const { spawn, calls } = successfulClaudeSpawn();
     await createClaudeCodeProvider({ spawn, homedir: () => home }).send({ prompt: '{}' });
-    expect(calls[0]?.args).toEqual(['-p', '--output-format', 'json', '--tools', '', '--model', 'sonnet']);
+    expect(calls[0]?.args).toEqual([
+      '-p',
+      '--output-format',
+      'json',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+      '--model',
+      'sonnet',
+    ]);
     expect(spawn).toHaveBeenCalledTimes(1);
 
     await setup({ provider: 'claude-code', model: '' });
@@ -652,6 +687,119 @@ describe('Claude Code errors', () => {
     expect(error).toMatchObject({ kind: 'timeout' });
     expect(calls[0]?.child.killedWith).toContain('SIGTERM');
   });
+
+  it('includes captured stderr on timeout and logs command, cwd, elapsed, and stderr', async () => {
+    await setup({ provider: 'claude-code' });
+    const logs: string[] = [];
+    const { spawn, calls } = mockSpawn(() => ({ hang: true, stderr: 'still starting MCP' }));
+    const error = await createClaudeCodeProvider({
+      spawn,
+      timeoutMs: 30,
+      homedir: () => home,
+      cwd: '/tmp/sidenote-ws',
+      env: { PATH: '/usr/bin' },
+      log: (line) => logs.push(line),
+    })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ kind: 'timeout', provider: 'claude-code' });
+    expect((error as LlmError).message).toMatch(/still starting MCP/);
+    expect(calls[0]?.options?.cwd).toBe('/tmp/sidenote-ws');
+    expect(String(calls[0]?.options?.env?.PATH)).toContain('/opt/homebrew/bin');
+    expect(String(calls[0]?.options?.env?.PATH)).toContain('/usr/bin');
+    expect(String(calls[0]?.options?.env?.PATH)).toContain(join(home, '.claude', 'local'));
+    expect(logs.some((line) => line.includes('claude-code spawn:') && line.includes('--strict-mcp-config'))).toBe(
+      true,
+    );
+    expect(logs.some((line) => line.includes('cwd: /tmp/sidenote-ws'))).toBe(true);
+    expect(logs.some((line) => /elapsedMs: \d+/.test(line))).toBe(true);
+    expect(logs.some((line) => line.includes('still starting MCP'))).toBe(true);
+    expect(logs.join('\n')).toContain('--- prompt');
+    expect((error as LlmError).message).not.toContain('{}');
+  });
+
+  it('logs the prompt, stdout envelope, and extracted result text', async () => {
+    await setup({ provider: 'claude-code' });
+    const logs: string[] = [];
+    const prompt = 'explain these blocks please';
+    const { spawn } = successfulClaudeSpawn('{"blocks":[]}');
+    await createClaudeCodeProvider({
+      spawn,
+      homedir: () => home,
+      log: (line) => logs.push(line),
+    }).send({ prompt });
+
+    const joined = logs.join('\n');
+    expect(joined).toContain('--- prompt');
+    expect(joined).toContain(prompt);
+    expect(joined).toContain('--- stdout ---');
+    expect(joined).toContain('--- result text ---');
+    expect(joined).toContain('{"blocks":[]}');
+  });
+
+  it('prepends the resolved binary directory and nvm bin to PATH', async () => {
+    await setup({ provider: 'claude-code', claudeCodePath: '/opt/homebrew/bin/claude' });
+    const nvmBin = join(home, '.nvm', 'versions', 'node', 'v22.14.0', 'bin');
+    const { spawn, calls } = successfulClaudeSpawn();
+    await createClaudeCodeProvider({
+      spawn,
+      homedir: () => home,
+      cwd: '/tmp/ws',
+      env: { PATH: '/usr/bin' },
+      existsSync: (path) =>
+        path === join(home, '.nvm', 'alias', 'default') || path === nvmBin,
+      readFileSync: (path) => (path === join(home, '.nvm', 'alias', 'default') ? 'v22.14.0\n' : undefined),
+    }).send({ prompt: 'hi' });
+
+    const path = String(calls[0]?.options?.env?.PATH);
+    expect(path.startsWith('/opt/homebrew/bin')).toBe(true);
+    expect(path).toContain(nvmBin);
+    expect(path).toContain('/opt/homebrew/bin');
+  });
+});
+
+describe('Claude Code cwd and PATH helpers', () => {
+  it('prefers the workspace folder, then the file directory, then tmpdir', () => {
+    expect(
+      resolveClaudeCodeCwd({
+        workspaceFolder: '/Users/kuzey/src',
+        fileDirectory: '/Users/kuzey/src/pkg',
+        tmpdir: '/tmp',
+      }),
+    ).toBe('/Users/kuzey/src');
+    expect(
+      resolveClaudeCodeCwd({
+        workspaceFolder: undefined,
+        fileDirectory: '/Users/kuzey/src/pkg',
+        tmpdir: '/tmp',
+      }),
+    ).toBe('/Users/kuzey/src/pkg');
+    expect(
+      resolveClaudeCodeCwd({
+        workspaceFolder: '',
+        fileDirectory: undefined,
+        tmpdir: '/tmp',
+      }),
+    ).toBe('/tmp');
+  });
+
+  it('augments PATH with common macOS dirs without dropping the parent PATH', () => {
+    const home = '/Users/kuzey';
+    const env = augmentClaudeCodeEnv({
+      env: { PATH: '/usr/bin:/bin' },
+      home,
+      command: 'claude',
+      existsSync: () => false,
+      readFileSync: () => undefined,
+    });
+    expect(env.PATH).toContain('/opt/homebrew/bin');
+    expect(env.PATH).toContain('/usr/local/bin');
+    expect(env.PATH).toContain(join(home, '.claude', 'local'));
+    expect(env.PATH).toContain(join(home, '.npm-global', 'bin'));
+    expect(env.PATH).toContain('/usr/bin');
+    expect(nvmCurrentBinDir(home, () => false, () => undefined)).toBeUndefined();
+  });
 });
 
 describe('getProvider and config wiring', () => {
@@ -726,7 +874,12 @@ describe('source review', () => {
       const text = readFileSync(join(root, file), 'utf8');
       expect(text, file).not.toMatch(/from ['"]openai['"]/);
       expect(text, file).not.toMatch(/from ['"]@anthropic-ai\/sdk['"]/);
-      expect(text, file).not.toMatch(/process\.env/);
+      if (file === 'src/llm/claudeCode.ts') {
+        expect(text, file).toMatch(/process\.env/);
+        expect(text, file).not.toMatch(/OPENAI_API_KEY|ANTHROPIC_API_KEY/);
+      } else {
+        expect(text, file).not.toMatch(/process\.env/);
+      }
       expect(text, file).not.toMatch(/console\.(log|info|debug|warn|error)/);
     }
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {

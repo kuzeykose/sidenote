@@ -127,8 +127,8 @@ function mutableEditor(initial: string, uri = FILE) {
 
 function svgsOf(options: readonly vscode.DecorationOptions[]): string[] {
   return options.map((option) => {
-    const path = option.renderOptions?.after?.contentIconPath as { fsPath?: string } | undefined;
-    const raw = path?.fsPath ?? '';
+    const decoration = option.renderOptions?.after?.textDecoration ?? '';
+    const raw = /url\("([^"]+)"\)/.exec(decoration)?.[1] ?? '';
     const encoded = raw.replace(/^data:image\/svg\+xml;utf8,/, '');
     try {
       return decodeURIComponent(encoded);

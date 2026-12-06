@@ -8,6 +8,13 @@ export const DEFAULT_PROVIDER: ProviderId = 'claude-code';
 
 export const DEFAULT_CLAUDE_CODE_PATH = 'claude';
 
+/** Default wait for a provider response. Claude Code often needs 30–90s+ for a file. */
+export const DEFAULT_TIMEOUT_SECONDS = 180;
+
+export const MIN_TIMEOUT_SECONDS = 1;
+
+export const MAX_TIMEOUT_SECONDS = 600;
+
 export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'openai-compatible'] as const;
 
 export type KeyBasedProviderId = (typeof KEY_BASED_PROVIDER_IDS)[number];
@@ -27,6 +34,7 @@ export type SidenoteSettings = {
   model: string;
   baseUrl: string;
   claudeCodePath: string;
+  timeoutSeconds: number;
 };
 
 /** Subset of `vscode.SecretStorage` used so tests can inject a fake. */
@@ -80,6 +88,7 @@ export function readSettings(section: SettingsReader): SidenoteSettings {
     model: parseString(section.get('model')),
     baseUrl: parseString(section.get('baseUrl')),
     claudeCodePath: claudeCodePath.length > 0 ? claudeCodePath : DEFAULT_CLAUDE_CODE_PATH,
+    timeoutSeconds: parseTimeoutSeconds(section.get('timeoutSeconds')),
   };
 }
 
@@ -170,4 +179,17 @@ function parseProvider(value: unknown): ProviderId {
 
 function parseString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+export function parseTimeoutSeconds(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : DEFAULT_TIMEOUT_SECONDS;
+  if (!Number.isFinite(n) || n <= 0) {
+    return DEFAULT_TIMEOUT_SECONDS;
+  }
+  return Math.min(Math.max(Math.round(n), MIN_TIMEOUT_SECONDS), MAX_TIMEOUT_SECONDS);
 }

@@ -21,7 +21,7 @@ npm install
 npm run vsix
 ```
 
-In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.1.vsix`.
+In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.4.vsix`.
 
 ## Providers
 
@@ -37,6 +37,7 @@ To use a key-based provider, set `sidenote.provider` to `openai`, `anthropic`, o
 | `sidenote.model` | Model name. Optional for Claude Code (the CLI default is used when empty). Required for the key-based providers. |
 | `sidenote.baseUrl` | Base URL for **openai-compatible** only (Ollama, OpenRouter). Ignored for Claude Code, OpenAI, and Anthropic. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1` |
 | `sidenote.claudeCodePath` | Path to the Claude Code binary. Default `claude`. |
+| `sidenote.timeoutSeconds` | How long to wait for a provider response. Default `180`. Claude Code often needs 30–90+ seconds for a whole file. |
 
 **Sidenote: Set API key** stores or clears a key for the current key-based provider. If the current provider is Claude Code, it explains that no key is needed and can still set a key for OpenAI, Anthropic, or an OpenAI-compatible endpoint.
 
@@ -46,10 +47,13 @@ Nothing in this list runs on its own.
 
 | Command | What it does |
 | --- | --- |
-| **Sidenote: Explain this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Also the sparkle button in the editor title. |
-| **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. |
+| **Sidenote: Explain this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Same action as the sparkle in the editor title (when the host shows it), the **$(sparkle) Sidenote** status bar item on the right, and **Sidenote: Explain this file** on the editor context menu. |
+| **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. Also on the editor context menu when there is a selection. |
 | **Sidenote: Set API key** | Store or clear a provider key in SecretStorage. |
 | **Sidenote: Clear cache** | Drop cached descriptions for this workspace. Drawn labels stay until you explain again. |
+| **Sidenote: Show log** | Open the **Sidenote** Output channel (prompt sent to Claude, CLI stdout, parsed result, and which labels were drawn). |
+
+Cursor often hides or moves editor title actions (`workbench.editor.editorActionsLocation`, compact tab bar). If the sparkle is missing, use the status bar, the editor context menu, or the Command Palette.
 
 Hover actions are not palette commands:
 
@@ -70,7 +74,7 @@ Explained blocks get a `]`-style bracket in a shared column after the longest li
 
 The caret’s innermost explained block is active (slightly brighter). Ancestors stay inactive.
 
-The public API cannot read editor pixel width, so the running extension does not switch Full → Truncate → Bracket-only from a live resize. Nested Full that does not fit still falls back to Truncate. See [API gaps](#api-gaps).
+The public API cannot read editor pixel width, so the running extension does not switch Full → Truncate → Bracket-only from a live resize. It assumes a pane at least wide enough for Full given the file’s longest line (so long source lines do not hide labels). Nested Full that does not fit still falls back to Truncate. See [API gaps](#api-gaps).
 
 ## Hover
 
@@ -87,7 +91,7 @@ The widget is VS Code’s markdown hover, not a custom card. Hover never calls a
 While a request is in flight:
 
 - Brackets become dotted and labels become skeleton bars.
-- The title sparkle swaps to a spinning **Explaining…** (disabled; it does not start a second request).
+- The title sparkle swaps to a spinning **Explaining…** (disabled; it does not start a second request). The status bar item does the same (`$(loading~spin) Explaining…`).
 - A window progress item shows `Explaining <file>…` and can be cancelled.
 
 Closing the editor cancels the request. Loading always clears when the request ends.
@@ -108,8 +112,43 @@ Failed Explain, Explain selection, and Re-explain show an ordinary VS Code warni
 | Claude CLI missing or not signed in | The CLI message. **Set API key** is not offered. |
 | Rate limit (429) | One rate-limit warning. Existing labels stay. |
 | Malformed response | Nothing from that reply is cached or drawn. |
-| Timeout / other HTTP | One warning. One provider call. |
+| Timeout / other HTTP | One warning. One provider call. Timeouts offer **Show log** and include any Claude Code stderr captured so far. |
 | Cancel | Silent. Previous labels restored when the editor is still open. |
+
+## Troubleshooting
+
+### The sparkle button is missing (especially in Cursor)
+
+Cursor often hides editor title actions or moves them to the window title bar / overflow (`workbench.editor.editorActionsLocation`, compact tabs). Sidenote still explains from:
+
+- The **$(sparkle) Sidenote** item on the right of the status bar (visible when a text editor is active)
+- Right-click in the editor: **Sidenote: Explain this file** (and **Explain selection** when text is selected)
+- The Command Palette: **Sidenote: Explain this file**
+
+### Sidenote timed out waiting for Claude Code
+
+Claude Code has to start the CLI and generate labels for the file; that is often 30–90+ seconds. Sidenote waits **180 seconds** by default (`sidenote.timeoutSeconds`).
+
+If it still times out:
+
+1. Click **Show log** on the warning, or open **View → Output** and choose **Sidenote**.
+2. Check the logged command, `cwd`, `elapsedMs`, and `stderr`.
+3. GUI-launched Cursor/VS Code on macOS may have a short PATH. Sidenote prepends `/opt/homebrew/bin`, `/usr/local/bin`, `~/.claude/local`, `~/.npm-global/bin`, nvm’s current `bin` when found, and the directory of the resolved `claude` binary so `#!/usr/bin/env node` scripts can find Node.
+4. Raise `sidenote.timeoutSeconds` if the log shows the CLI was still working.
+5. Confirm `claude` is installed and you are signed in (`claude` in a terminal). Set `sidenote.claudeCodePath` if the binary is not on PATH.
+
+### Explain ran but there are no labels
+
+Labels are muted italic SVG text in the **right margin after the longest line**, with a `]`-style bracket. They are not inline comments. Hover the bracket (not the identifier) for detail.
+
+If the log ends with `stage=bracket-only`, you will only see brackets until you reinstall **0.0.4+** (earlier builds assumed an 830px pane and hid text on long lines). After 0.0.4, re-run Explain; the log should show `stage=full` or `stage=truncate` and the one-line descriptions should appear beside the brackets.
+
+If the run finished and you still see nothing:
+
+1. Command Palette → **Sidenote: Show log** (or **View → Output** and choose **Sidenote**).
+2. Check `--- prompt ---` (what was sent on stdin), `--- stdout ---` (raw Claude Code JSON envelope), and `--- result text ---` (the `result` string Sidenote parses).
+3. The result text must be JSON of the form `{ "blocks": [{ "id": "<hash from the prompt>", "label": "...", "detail": "..." }] }`. Prose, markdown fences other than a single ```json wrapper, or ids that do not match the prompt are dropped.
+4. `explain requested=… accepted=… drawn=… stage=…` at the end of the log tells you whether anything mapped. `drawn=0` means the reply did not match those ids.
 
 ## Develop
 

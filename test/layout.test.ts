@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   LAYOUT,
+  assumedEditorWidthPx,
   availableSpacePx,
   computeLayout,
   flattenExtents,
@@ -128,6 +129,41 @@ describe('availableSpacePx', () => {
         rightPadPx: 20,
       }),
     ).toBe(830 - 100 - 500 - 20);
+  });
+});
+
+describe('assumedEditorWidthPx', () => {
+  it('keeps the 830px mock when the longest line matches the notes table', () => {
+    expect(
+      assumedEditorWidthPx({
+        longestLineChars: LAYOUT.mockLongestLineChars,
+        characterWidthPx: CH,
+      }),
+    ).toBe(LAYOUT.mockFullEditorWidthPx);
+  });
+
+  it('grows past 830 so a long real file still gets Full space, not Bracket-only', () => {
+    const longestLineChars = 91;
+    const width = assumedEditorWidthPx({
+      longestLineChars,
+      characterWidthPx: CH,
+    });
+    expect(width).toBeGreaterThan(LAYOUT.mockFullEditorWidthPx);
+    const space = availableSpacePx({
+      editorWidthPx: width,
+      characterWidthPx: CH,
+      longestLineChars,
+    });
+    expect(space).toBeCloseTo(LAYOUT.fullMinSpacePx);
+    expect(stageForSpace(space)).toBe('full');
+    expect(
+      computeLayout({
+        editorWidthPx: width,
+        characterWidthPx: CH,
+        longestLineChars,
+        blocks: [{ startLine: 0, endLine: 2, depth: 0 }],
+      }).stage,
+    ).toBe('full');
   });
 });
 

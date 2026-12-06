@@ -9,6 +9,7 @@ import {
 import {
   buildLineSvg,
   buildLineUnicode,
+  lineSliceCss,
   planLineDrawings,
   svgDataUri,
   type SpikeVisual,
@@ -18,7 +19,7 @@ import {
   REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
-import { LAYOUT, type LayoutStage } from './layout';
+import { LAYOUT, assumedEditorWidthPx, type LayoutStage } from './layout';
 import {
   editorLineHeightPx,
   estimatedCharWidthPx,
@@ -325,7 +326,14 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
   const lineChars = metrics.lineChars;
   const longestLineChars =
     input.longestLineChars ?? Math.max(1, ...lineChars, 0);
-  const editorWidthPx = input.editorWidthPx ?? LAYOUT.mockFullEditorWidthPx;
+  const editorWidthPx =
+    input.editorWidthPx ??
+    assumedEditorWidthPx({
+      longestLineChars,
+      characterWidthPx,
+      gutterPx: input.gutterPx,
+      rightPadPx: input.rightPadPx,
+    });
 
   const layout = layoutMargin({
     editorWidthPx,
@@ -445,12 +453,7 @@ function applyMarginSvg(
       range: endOfLineRange(editor.document, model.line),
       hoverMessage: hover,
       renderOptions: {
-        after: {
-          contentIconPath: vscode.Uri.parse(svgDataUri(svg)),
-          width: `${model.width}px`,
-          height: `${model.height}px`,
-          margin: '0 0 0 0',
-        },
+        after: lineSliceCss(model, svgDataUri(svg)),
       },
     };
   });

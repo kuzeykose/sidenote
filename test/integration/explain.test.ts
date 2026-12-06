@@ -30,6 +30,7 @@ type SidenoteExtensionApi = {
   lastMarginRender: () => RenderDecorationsResult | undefined;
   lastExplain: () => ExplainCommandResult | undefined;
   setTestProvider: (provider: LlmProvider | undefined) => void;
+  statusBar: () => { visible: boolean; text: string; tooltip: string; command: string } | undefined;
 };
 
 type FakeProvider = LlmProvider & { calls: number };
@@ -100,7 +101,7 @@ suite('Explain commands (real host)', () => {
     api.setTestProvider(undefined);
   });
 
-  test('registers Explain commands and the editor title button', async () => {
+  test('registers Explain commands, context menus, and a status bar item', async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('sidenote.explainFile'));
     assert.ok(commands.includes('sidenote.explainSelection'));
@@ -108,17 +109,43 @@ suite('Explain commands (real host)', () => {
     assert.equal(commands.includes('sidenote.previewMargin'), false);
 
     const pkg = vscode.extensions.getExtension('kuzeykose.sidenote')?.packageJSON as {
+      activationEvents: string[];
       contributes: {
         commands: Array<{ command: string; title: string; icon?: string }>;
-        menus: { 'editor/title': Array<{ command: string; when?: string }> };
+        menus: {
+          'editor/title': Array<{ command: string; when?: string }>;
+          'editor/context': Array<{ command: string; when?: string }>;
+        };
       };
     };
     const explain = pkg.contributes.commands.find((command) => command.command === 'sidenote.explainFile');
     assert.equal(explain?.title, 'Explain this file');
     assert.equal(explain?.icon, '$(sparkle)');
+    assert.ok(pkg.activationEvents.includes('onStartupFinished'));
     assert.ok(
       pkg.contributes.menus['editor/title'].some((item) => item.command === 'sidenote.explainFile'),
     );
+    assert.ok(
+      pkg.contributes.menus['editor/title'].every((item) => !item.when?.includes('editorIsOpen')),
+    );
+    assert.ok(
+      pkg.contributes.menus['editor/context'].some(
+        (item) => item.command === 'sidenote.explainFile' && item.when === 'editorTextFocus',
+      ),
+    );
+    assert.ok(
+      pkg.contributes.menus['editor/context'].some(
+        (item) => item.command === 'sidenote.explainSelection' && item.when === 'editorHasSelection',
+      ),
+    );
+
+    const editor = await openFixture('terraform', 'main.tf');
+    assert.ok(editor);
+    const status = api.statusBar();
+    assert.ok(status);
+    assert.equal(status.visible, true);
+    assert.match(status.text, /Sidenote/);
+    assert.equal(status.command, 'sidenote.explainFile');
   });
 
   test('opening, typing, and moving the caret do not call the provider', async () => {

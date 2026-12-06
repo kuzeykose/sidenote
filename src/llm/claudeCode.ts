@@ -1,8 +1,10 @@
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { homedir as nodeHomedir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir as nodeHomedir, tmpdir as nodeTmpdir } from 'node:os';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { DEFAULT_CLAUDE_CODE_PATH, getConfig } from '../config';
 import {
+  DEFAULT_CLAUDE_CODE_TIMEOUT_MS,
   LlmError,
   isLlmError,
   resolveTimeoutMs,
@@ -11,6 +13,8 @@ import {
   type LlmProviderDeps,
   type LlmSendRequest,
   type LlmSendResult,
+  type PathExistsFn,
+  type ReadFileFn,
   type SpawnFn,
 } from './provider';
 
@@ -43,13 +47,100 @@ export function claudeCodeCandidatePaths(input: { configuredPath: string; homedi
 }
 
 /**
+ * Directories prepended to PATH so GUI-launched editors (macOS) can find `node`
+ * when `claude` is an npm script with `#!/usr/bin/env node`.
+ */
+export function claudeCodePathPrefixes(home: string): string[] {
+  return ['/opt/homebrew/bin', '/usr/local/bin', join(home, '.claude', 'local'), join(home, '.npm-global', 'bin')];
+}
+
+export function nvmCurrentBinDir(
+  home: string,
+  exists: PathExistsFn,
+  readFile: ReadFileFn,
+): string | undefined {
+  const aliasPath = join(home, '.nvm', 'alias', 'default');
+  if (!exists(aliasPath)) {
+    return undefined;
+  }
+  const raw = readFile(aliasPath)?.trim();
+  if (raw === undefined || raw.length === 0) {
+    return undefined;
+  }
+  const version = raw.startsWith('v') ? raw : `v${raw}`;
+  const bin = join(home, '.nvm', 'versions', 'node', version, 'bin');
+  return exists(bin) ? bin : undefined;
+}
+
+export function pathEnvKey(env: NodeJS.ProcessEnv): string {
+  const found = Object.keys(env).find((key) => key.toLowerCase() === 'path');
+  return found ?? 'PATH';
+}
+
+export function augmentClaudeCodeEnv(input: {
+  env: NodeJS.ProcessEnv;
+  home: string;
+  command: string;
+  existsSync?: PathExistsFn;
+  readFileSync?: ReadFileFn;
+}): NodeJS.ProcessEnv {
+  const exists = input.existsSync ?? defaultExists;
+  const readFile = input.readFileSync ?? defaultReadFile;
+  const extras: string[] = [...claudeCodePathPrefixes(input.home)];
+  const nvmBin = nvmCurrentBinDir(input.home, exists, readFile);
+  if (nvmBin !== undefined) {
+    extras.push(nvmBin);
+  }
+  if (isAbsolute(input.command)) {
+    extras.push(dirname(input.command));
+  }
+  const key = pathEnvKey(input.env);
+  const current = input.env[key] ?? '';
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const part of [...extras, ...current.split(delimiter)]) {
+    if (part.length === 0 || seen.has(part)) {
+      continue;
+    }
+    seen.add(part);
+    merged.push(part);
+  }
+  return { ...input.env, [key]: merged.join(delimiter) };
+}
+
+export function resolveClaudeCodeCwd(input: {
+  workspaceFolder: string | undefined;
+  fileDirectory: string | undefined;
+  tmpdir: string;
+}): string {
+  if (input.workspaceFolder !== undefined && input.workspaceFolder.length > 0) {
+    return input.workspaceFolder;
+  }
+  if (input.fileDirectory !== undefined && input.fileDirectory.length > 0) {
+    return input.fileDirectory;
+  }
+  return input.tmpdir;
+}
+
+/**
  * Headless argv. Prompt is written to stdin, never passed as a positional argument.
- * Verified against Claude Code 2.1.337 (`claude --help`) and
+ * Verified against Claude Code (`claude --help`) and
  * https://code.claude.com/docs/en/cli-reference: `-p`/`--print`,
  * `--output-format json`, `--tools ""` disables built-in tools, `--model` is optional.
+ * `--strict-mcp-config` without `--mcp-config` skips user MCP servers.
+ * `--no-session-persistence` (print mode) skips writing a session to disk.
+ * `--bare` is intentionally not used: it skips OAuth/keychain auth.
  */
 export function buildClaudeCodeArgs(model: string): string[] {
-  const args = ['-p', '--output-format', 'json', '--tools', ''];
+  const args = [
+    '-p',
+    '--output-format',
+    'json',
+    '--tools',
+    '',
+    '--strict-mcp-config',
+    '--no-session-persistence',
+  ];
   if (model.length > 0) {
     args.push('--model', model);
   }
@@ -71,9 +162,11 @@ export function createClaudeCodeProvider(deps: LlmProviderDeps = {}): LlmProvide
 
 async function sendClaudeCode(request: LlmSendRequest, deps: LlmProviderDeps): Promise<LlmSendResult> {
   const settings = getConfig();
-  const timeoutMs = resolveTimeoutMs(deps);
+  const timeoutMs = resolveTimeoutMs(deps, DEFAULT_CLAUDE_CODE_TIMEOUT_MS);
   const spawnFn = deps.spawn ?? defaultSpawn;
   const home = deps.homedir?.() ?? nodeHomedir();
+  const cwd = deps.cwd ?? nodeTmpdir();
+  const parentEnv = deps.env ?? process.env;
   const candidates = claudeCodeCandidatePaths({
     configuredPath: settings.claudeCodePath,
     homedir: home,
@@ -84,6 +177,9 @@ async function sendClaudeCode(request: LlmSendRequest, deps: LlmProviderDeps): P
     throw cancelledError();
   }
 
+  appendLog(deps.log, `--- prompt (${request.prompt.length} chars) ---`);
+  appendLog(deps.log, request.prompt);
+
   const run = await spawnWithFallback({
     candidates,
     args,
@@ -91,9 +187,20 @@ async function sendClaudeCode(request: LlmSendRequest, deps: LlmProviderDeps): P
     signal: request.signal,
     timeoutMs,
     spawn: spawnFn,
+    cwd,
+    env: parentEnv,
+    home,
+    log: deps.log,
+    existsSync: deps.existsSync,
+    readFileSync: deps.readFileSync,
   });
 
-  return { text: parseClaudeCodeOutput(run, request.prompt) };
+  appendLog(deps.log, '--- stdout ---');
+  appendLog(deps.log, run.stdout.length > 0 ? run.stdout : '(empty)');
+  const text = parseClaudeCodeOutput(run, request.prompt);
+  appendLog(deps.log, '--- result text ---');
+  appendLog(deps.log, text);
+  return { text };
 }
 
 async function spawnWithFallback(input: {
@@ -103,6 +210,12 @@ async function spawnWithFallback(input: {
   signal: AbortSignal | undefined;
   timeoutMs: number;
   spawn: SpawnFn;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  home: string;
+  log: ((line: string) => void) | undefined;
+  existsSync: PathExistsFn | undefined;
+  readFileSync: ReadFileFn | undefined;
 }): Promise<{ stdout: string; stderr: string; code: number | null }> {
   for (const command of input.candidates) {
     try {
@@ -113,12 +226,19 @@ async function spawnWithFallback(input: {
         signal: input.signal,
         timeoutMs: input.timeoutMs,
         spawn: input.spawn,
+        cwd: input.cwd,
+        env: input.env,
+        home: input.home,
+        log: input.log,
+        existsSync: input.existsSync,
+        readFileSync: input.readFileSync,
       });
     } catch (error) {
       if (isLlmError(error)) {
         throw error;
       }
       if (isEnoent(error)) {
+        appendLog(input.log, `claude-code ENOENT: ${command}`);
         continue;
       }
       throw mapUnexpectedSpawnError(error, input.prompt);
@@ -135,14 +255,34 @@ async function runClaudeProcess(input: {
   signal: AbortSignal | undefined;
   timeoutMs: number;
   spawn: SpawnFn;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  home: string;
+  log: ((line: string) => void) | undefined;
+  existsSync: PathExistsFn | undefined;
+  readFileSync: ReadFileFn | undefined;
 }): Promise<{ stdout: string; stderr: string; code: number | null }> {
   const timeoutSignal = AbortSignal.timeout(input.timeoutMs);
   const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
+  const env = augmentClaudeCodeEnv({
+    env: input.env,
+    home: input.home,
+    command: input.command,
+    existsSync: input.existsSync,
+    readFileSync: input.readFileSync,
+  });
 
   const options: SpawnOptions = {
     stdio: ['pipe', 'pipe', 'pipe'],
     shell: false,
+    cwd: input.cwd,
+    env,
   };
+
+  const started = Date.now();
+  appendLog(input.log, `claude-code spawn: ${formatArgv(input.command, input.args)}`);
+  appendLog(input.log, `cwd: ${input.cwd}`);
+  appendLog(input.log, `timeoutMs: ${input.timeoutMs}`);
 
   let child: ChildProcess;
   try {
@@ -196,12 +336,17 @@ async function runClaudeProcess(input: {
 
   try {
     const result = await closed;
+    const elapsedMs = Date.now() - started;
     if (input.signal?.aborted) {
+      appendLog(input.log, `elapsedMs: ${elapsedMs}`);
+      appendLog(input.log, 'result: cancelled');
       throw cancelledError();
     }
     if (timeoutSignal.aborted) {
-      throw timeoutError();
+      logRunOutcome(input.log, elapsedMs, result.stderr, 'timeout');
+      throw timeoutError(result.stderr);
     }
+    logRunOutcome(input.log, elapsedMs, result.stderr, result.code === 0 ? 'ok' : `exit ${result.code}`);
     return result;
   } finally {
     signal.removeEventListener('abort', killOnAbort);
@@ -406,12 +551,50 @@ function cancelledError(): LlmError {
   });
 }
 
-function timeoutError(): LlmError {
+function timeoutError(stderr: string): LlmError {
+  const snippet = sanitizeErrorDetail(shortSnippet(stderr), '');
   return new LlmError({
     kind: 'timeout',
-    message: 'The request timed out.',
+    message: snippet.length > 0 ? `The request timed out. ${snippet}` : 'The request timed out.',
     provider: PROVIDER,
   });
+}
+
+function appendLog(log: ((line: string) => void) | undefined, line: string): void {
+  log?.(line);
+}
+
+function logRunOutcome(
+  log: ((line: string) => void) | undefined,
+  elapsedMs: number,
+  stderr: string,
+  result: string,
+): void {
+  appendLog(log, `elapsedMs: ${elapsedMs}`);
+  appendLog(log, `result: ${result}`);
+  if (stderr.length > 0) {
+    appendLog(log, `stderr:\n${stderr}`);
+  }
+}
+
+function formatArgv(command: string, args: readonly string[]): string {
+  return [command, ...args.map((arg) => (arg.length === 0 ? '""' : arg))].join(' ');
+}
+
+function defaultExists(path: string): boolean {
+  try {
+    return existsSync(path);
+  } catch {
+    return false;
+  }
+}
+
+function defaultReadFile(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
 }
 
 function parseError(stdout: string, prompt: string): LlmError {

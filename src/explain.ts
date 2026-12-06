@@ -3,7 +3,7 @@ import { hashBlock } from './blocks/hash';
 import { providerNeedsApiKey, type ProviderId } from './config';
 import { describeUncachedBlocks, type DescriptionCache } from './llm/batch';
 import type { BlockDescription } from './llm/prompt';
-import { getProvider, type LlmProvider } from './llm/provider';
+import { getProvider, type LlmProvider, type LlmProviderDeps } from './llm/provider';
 import type { BlockExplanation } from './render/margin';
 
 export type ExplainScope = 'file' | 'selection' | 'block';
@@ -38,8 +38,8 @@ export function setTestProvider(provider: LlmProvider | undefined): void {
   testProvider = provider;
 }
 
-export function resolveExplainProvider(): LlmProvider {
-  return testProvider ?? getProvider();
+export function resolveExplainProvider(deps?: LlmProviderDeps): LlmProvider {
+  return testProvider ?? getProvider(deps);
 }
 
 export function canSendExplain(provider: ProviderId, apiKey: string | undefined): boolean {

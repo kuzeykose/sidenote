@@ -217,8 +217,77 @@ describe('renderDecorations hoverMessage', () => {
       enabledCommands: [COPY_COMMAND, REGENERATE_COMMAND],
     });
     expect(
-      marginOptions!.every((option) => option.renderOptions?.after?.contentIconPath !== undefined),
+      marginOptions!.every((option) =>
+        option.renderOptions?.after?.textDecoration?.includes('url("data:image/svg+xml'),
+      ),
     ).toBe(true);
+  });
+
+  it('assumes a wide enough pane so long files still draw margin text', async () => {
+    const long = `  ${'x'.repeat(90)}`;
+    const source = ['export function outer() {', long, '  function inner() {', '    return 1;', '  }', '}', ''].join(
+      '\n',
+    );
+    const blocks = [
+      {
+        path: 'outer',
+        kind: 'function',
+        name: 'outer',
+        languageId: 'typescript',
+        startLine: 0,
+        endLine: 5,
+        startCharacter: 0,
+        endCharacter: 1,
+        depth: 0,
+        source: source,
+        children: [
+          {
+            path: 'outer/inner',
+            kind: 'function',
+            name: 'inner',
+            languageId: 'typescript',
+            startLine: 2,
+            endLine: 4,
+            startCharacter: 0,
+            endCharacter: 1,
+            depth: 1,
+            source: 'function inner() {\n    return 1;\n  }',
+            children: [],
+          },
+        ],
+      },
+    ];
+    const { editor, captured } = fakeEditor(source);
+    const forcedNarrow = renderDecorations(editor, {
+      blocks,
+      explanations: {
+        outer: { label: 'Outer wrapper.', detail: 'Outer detail.' },
+        'outer/inner': { label: 'Inner helper.', detail: 'Inner detail.' },
+      },
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+    });
+    expect(forcedNarrow.stage).toBe('bracket-only');
+
+    const assumed = renderDecorations(editor, {
+      blocks,
+      explanations: {
+        outer: { label: 'Outer wrapper.', detail: 'Outer detail.' },
+        'outer/inner': { label: 'Inner helper.', detail: 'Inner detail.' },
+      },
+      characterWidthPx: CH,
+    });
+    expect(assumed.stage).not.toBe('bracket-only');
+    expect(assumed.explainedCount).toBe(2);
+    const svg = captured
+      .filter((options) => options.some((option) => option.renderOptions?.after))
+      .at(-1)
+      ?.map((option) => {
+        const decoration = option.renderOptions?.after?.textDecoration ?? '';
+        return decodeURIComponent(/url\("([^"]+)"\)/.exec(decoration)?.[1] ?? '');
+      })
+      .join('\n');
+    expect(svg).toMatch(/Outer|Inner|wrapper|helper/);
   });
 
   it('Bracket-only hover is the one-line label without command URIs', async () => {
