@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.4
+
+### Fixed
+
+- **Margin labels missing on long files.** With no API for editor pixel width, Sidenote assumed an 830px pane sized for a 57-character mock line. Real files (e.g. ~90+ character TypeScript lines) left negative layout “space” and silently used **Bracket-only**, so Claude’s descriptions only appeared on hover. The assumed pane now grows with the file’s longest line so Full/Truncate margin text stays visible. Explicit narrow widths (tests / spike) still select Bracket-only.
+
 ## 0.0.3
 
 ### Added

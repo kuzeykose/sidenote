@@ -21,7 +21,7 @@ npm install
 npm run vsix
 ```
 
-In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.3.vsix`.
+In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.4.vsix`.
 
 ## Providers
 
@@ -74,7 +74,7 @@ Explained blocks get a `]`-style bracket in a shared column after the longest li
 
 The caret’s innermost explained block is active (slightly brighter). Ancestors stay inactive.
 
-The public API cannot read editor pixel width, so the running extension does not switch Full → Truncate → Bracket-only from a live resize. Nested Full that does not fit still falls back to Truncate. See [API gaps](#api-gaps).
+The public API cannot read editor pixel width, so the running extension does not switch Full → Truncate → Bracket-only from a live resize. It assumes a pane at least wide enough for Full given the file’s longest line (so long source lines do not hide labels). Nested Full that does not fit still falls back to Truncate. See [API gaps](#api-gaps).
 
 ## Hover
 
@@ -139,14 +139,16 @@ If it still times out:
 
 ### Explain ran but there are no labels
 
-Labels are muted italic text in the **right margin after the longest line**, with a `]`-style bracket. Hover the bracket (not the identifier).
+Labels are muted italic SVG text in the **right margin after the longest line**, with a `]`-style bracket. They are not inline comments. Hover the bracket (not the identifier) for detail.
+
+If the log ends with `stage=bracket-only`, you will only see brackets until you reinstall **0.0.4+** (earlier builds assumed an 830px pane and hid text on long lines). After 0.0.4, re-run Explain; the log should show `stage=full` or `stage=truncate` and the one-line descriptions should appear beside the brackets.
 
 If the run finished and you still see nothing:
 
 1. Command Palette → **Sidenote: Show log** (or **View → Output** and choose **Sidenote**).
 2. Check `--- prompt ---` (what was sent on stdin), `--- stdout ---` (raw Claude Code JSON envelope), and `--- result text ---` (the `result` string Sidenote parses).
 3. The result text must be JSON of the form `{ "blocks": [{ "id": "<hash from the prompt>", "label": "...", "detail": "..." }] }`. Prose, markdown fences other than a single ```json wrapper, or ids that do not match the prompt are dropped.
-4. `explain requested=… accepted=… drawn=…` at the end of the log tells you whether anything mapped. `drawn=0` means the reply did not match those ids.
+4. `explain requested=… accepted=… drawn=… stage=…` at the end of the log tells you whether anything mapped. `drawn=0` means the reply did not match those ids.
 
 ## Develop
 

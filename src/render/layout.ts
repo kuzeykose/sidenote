@@ -139,6 +139,30 @@ export function availableSpacePx(input: {
   );
 }
 
+/**
+ * Pane width used when the host cannot measure editor pixels
+ * (microsoft/vscode#211579). The 830px mock is sized for a 57-character
+ * line; real files are often longer, which would leave negative "space"
+ * and silently demote to Bracket-only (no margin text). Grow the assumed
+ * pane so Full still has its minimum budget for this file's longest line.
+ * Callers that pass an explicit `editorWidthPx` (tests, spike) skip this.
+ */
+export function assumedEditorWidthPx(input: {
+  longestLineChars: number;
+  characterWidthPx: number;
+  gutterPx?: number;
+  rightPadPx?: number;
+}): number {
+  const gutterPx = input.gutterPx ?? LAYOUT.gutterPx;
+  const rightPadPx = input.rightPadPx ?? LAYOUT.rightPadPx;
+  const needed =
+    gutterPx +
+    Math.max(1, input.longestLineChars) * input.characterWidthPx +
+    rightPadPx +
+    LAYOUT.fullMinSpacePx;
+  return Math.max(LAYOUT.mockFullEditorWidthPx, needed);
+}
+
 export function stageForSpace(spacePx: number): LayoutStage {
   if (spacePx >= LAYOUT.fullMinSpacePx) {
     return 'full';

@@ -221,6 +221,73 @@ describe('renderDecorations hoverMessage', () => {
     ).toBe(true);
   });
 
+  it('assumes a wide enough pane so long files still draw margin text', async () => {
+    const long = `  ${'x'.repeat(90)}`;
+    const source = ['export function outer() {', long, '  function inner() {', '    return 1;', '  }', '}', ''].join(
+      '\n',
+    );
+    const blocks = [
+      {
+        path: 'outer',
+        kind: 'function',
+        name: 'outer',
+        languageId: 'typescript',
+        startLine: 0,
+        endLine: 5,
+        startCharacter: 0,
+        endCharacter: 1,
+        depth: 0,
+        source: source,
+        children: [
+          {
+            path: 'outer/inner',
+            kind: 'function',
+            name: 'inner',
+            languageId: 'typescript',
+            startLine: 2,
+            endLine: 4,
+            startCharacter: 0,
+            endCharacter: 1,
+            depth: 1,
+            source: 'function inner() {\n    return 1;\n  }',
+            children: [],
+          },
+        ],
+      },
+    ];
+    const { editor, captured } = fakeEditor(source);
+    const forcedNarrow = renderDecorations(editor, {
+      blocks,
+      explanations: {
+        outer: { label: 'Outer wrapper.', detail: 'Outer detail.' },
+        'outer/inner': { label: 'Inner helper.', detail: 'Inner detail.' },
+      },
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+    });
+    expect(forcedNarrow.stage).toBe('bracket-only');
+
+    const assumed = renderDecorations(editor, {
+      blocks,
+      explanations: {
+        outer: { label: 'Outer wrapper.', detail: 'Outer detail.' },
+        'outer/inner': { label: 'Inner helper.', detail: 'Inner detail.' },
+      },
+      characterWidthPx: CH,
+    });
+    expect(assumed.stage).not.toBe('bracket-only');
+    expect(assumed.explainedCount).toBe(2);
+    const svg = captured
+      .filter((options) => options.some((option) => option.renderOptions?.after))
+      .at(-1)
+      ?.map((option) => {
+        const path = option.renderOptions?.after?.contentIconPath as { fsPath?: string } | undefined;
+        return path?.fsPath ?? '';
+      })
+      .join('\n');
+    expect(svg).toMatch(/Outer|Inner|wrapper|helper/);
+  });
+
   it('Bracket-only hover is the one-line label without command URIs', async () => {
     const { text, blocks } = await loadBlocks('main.tf');
     const { editor, captured } = fakeEditor(text);

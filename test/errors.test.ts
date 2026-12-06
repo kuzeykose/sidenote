@@ -353,7 +353,7 @@ describe('Explain command failures', () => {
     expect(isExplaining()).toBe(false);
     expect(lastMarginRender()?.explainedCount).toBe(3);
     expect(lastMarginRender()?.visual).toBe('fresh');
-    expect(lastMarginRender()?.hovers[BUCKET]).toContain('Label for');
+    expect(lastMarginRender()?.hovers[BUCKET]).toMatch(/Label for|Detail for/);
     expect(lastExplainFailure()?.message).toMatch(/rate-limited/i);
     expect(warnings).toHaveLength(1);
   });
@@ -546,6 +546,6 @@ describe('Explain command failures', () => {
     expect(parse.calls).toBe(1);
     expect(lastExplainFailure()?.message).toMatch(/could not use the provider response/i);
     expect(lastMarginRender()?.explainedCount).toBe(3);
-    expect(lastMarginRender()?.hovers[BUCKET]).toContain('Label for');
+    expect(lastMarginRender()?.hovers[BUCKET]).toMatch(/Label for|Detail for/);
   });
 });

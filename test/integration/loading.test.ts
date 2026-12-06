@@ -229,7 +229,7 @@ suite('Loading state (real host)', () => {
     const rendered = api.lastMarginRender();
     assert.equal(rendered?.visual, 'fresh');
     assert.ok((rendered?.decorationCount ?? 0) > 0);
-    assert.ok(rendered?.hovers['resource.aws_s3_bucket.deploys']?.includes('Label for'));
+    assert.ok(/Label for|Detail for/.test(rendered?.hovers['resource.aws_s3_bucket.deploys'] ?? ''));
     assert.equal(api.getFileState(uri).get('resource.aws_s3_bucket.deploys'), 'fresh');
   });
 
