@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { findBlocks } from './blocks/findBlocks';
-import { clear } from './cache/store';
+import { findBlocks, flattenBlocks, type Block } from './blocks/findBlocks';
+import { hashBlock } from './blocks/hash';
+import { clear, lookup } from './cache/store';
 import {
   CLAUDE_CODE_NO_API_KEY_MESSAGE,
   KEY_BASED_PROVIDER_IDS,
@@ -22,15 +23,30 @@ import {
   type ExplainScope,
 } from './explain';
 import { abortSignalFromCancellationToken, isLlmError } from './llm/provider';
-import { renderDecorations, type RenderDecorationsResult } from './render/decorations';
+import {
+  clearDecorations,
+  renderDecorations,
+  type RenderDecorationsResult,
+} from './render/decorations';
 import { COPY_COMMAND, REGENERATE_COMMAND } from './render/hover';
+import {
+  beginExplain,
+  cancelExplain,
+  finishExplain,
+  isExplaining,
+  loadingMessage,
+} from './state';
 
 export const COMMANDS = {
   explainFile: 'sidenote.explainFile',
   explainSelection: 'sidenote.explainSelection',
   setApiKey: 'sidenote.setApiKey',
   clearCache: 'sidenote.clearCache',
+  explainBusy: 'sidenote.explainBusy',
 } as const;
+
+/** `when` clause for the spinning title-button. */
+export const EXPLAINING_CONTEXT = 'sidenote.explaining';
 
 export type ExplainCommandResult = ExplainBlocksResult & {
   decorationCount: number;
@@ -54,8 +70,12 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(COMMANDS.clearCache, clearCache),
     vscode.commands.registerCommand(COPY_COMMAND, copyDescription),
     vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
+    vscode.commands.registerCommand(COMMANDS.explainBusy, explainBusy),
   );
 }
+
+/** Title-button placeholder while Explain is in flight. Does not start a second request. */
+export function explainBusy(): void {}
 
 /**
  * Hover **Copy**. Writes the cached description. Does not call a provider.
@@ -141,6 +161,10 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
     return undefined;
   }
 
+  if (isExplaining()) {
+    return undefined;
+  }
+
   const { provider } = getConfig();
   const apiKey = await getApiKey(provider);
   if (!canSendExplain(provider, apiKey)) {
@@ -173,27 +197,69 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
 
   const fileName = fileNameOf(editor.document);
   const fileKey = editor.document.uri.toString();
+  const paths = flattenBlocks(selected).map((block) => block.path);
+  const showLoading = hasCacheMiss(selected, fileKey);
+
+  beginExplain(fileKey, fileName, paths);
+  void setExplainingContext(true);
+  if (showLoading) {
+    renderDecorations(editor, {
+      blocks: selected,
+      explanations: placeholderExplanations(selected),
+      visual: 'loading',
+    });
+  }
+
+  const closeSource = new vscode.CancellationTokenSource();
+  const mergedSource = new vscode.CancellationTokenSource();
+  const cancelIfEditorGone = (): void => {
+    if (editor.document.isClosed || !isFileVisible(fileKey)) {
+      closeSource.cancel();
+    }
+  };
+  const closeSub = vscode.Disposable.from(
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document.uri.toString() === fileKey) {
+        closeSource.cancel();
+      }
+    }),
+    vscode.window.onDidChangeVisibleTextEditors(() => cancelIfEditorGone()),
+    vscode.window.onDidChangeActiveTextEditor(() => cancelIfEditorGone()),
+  );
 
   try {
     const explained = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Window,
-        title: `Sidenote: Explaining ${fileName}…`,
+        title: loadingMessage() ?? `Explaining ${fileName}…`,
         cancellable: true,
       },
-      async (_progress, token) =>
-        explainBlocks({
+      async (_progress, token) => {
+        const merged = mergeTokens(token, closeSource.token, mergedSource);
+        return explainBlocks({
           blocks: selected,
           fileKey,
           provider: resolveExplainProvider(),
-          signal: abortSignalFromCancellationToken(token),
-        }),
+          signal: abortSignalFromCancellationToken(merged),
+        });
+      },
     );
+
+    if (
+      editor.document.isClosed ||
+      !isFileVisible(fileKey) ||
+      closeSource.token.isCancellationRequested
+    ) {
+      cancelExplain(fileKey);
+      clearDecorations(editor);
+      return undefined;
+    }
 
     const rendered = renderDecorations(editor, {
       blocks: selected,
       explanations: explained.explanations,
     });
+    finishExplain(fileKey, explained.paths);
 
     lastExplain = {
       ...explained,
@@ -203,7 +269,9 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
     };
     return lastExplain;
   } catch (error) {
-    if (isLlmError(error) && error.kind === 'cancelled') {
+    cancelExplain(fileKey);
+    clearDecorations(editor);
+    if (isCancelled(error, editor.document, closeSource.token)) {
       return undefined;
     }
     const message = isLlmError(error)
@@ -211,7 +279,73 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
       : 'Sidenote could not explain this file.';
     void vscode.window.showWarningMessage(message);
     return undefined;
+  } finally {
+    closeSub.dispose();
+    closeSource.dispose();
+    mergedSource.dispose();
+    if (isExplaining(fileKey)) {
+      cancelExplain(fileKey);
+    }
+    void setExplainingContext(isExplaining());
   }
+}
+
+function hasCacheMiss(blocks: readonly Block[], fileKey: string): boolean {
+  return flattenBlocks(blocks).some((block) => {
+    const hash = hashBlock({
+      source: block.source,
+      languageId: block.languageId,
+      path: block.path,
+      fileKey,
+    });
+    return lookup(hash) === undefined;
+  });
+}
+
+function placeholderExplanations(
+  blocks: readonly Block[],
+): Record<string, { label: string; detail: string }> {
+  const explanations: Record<string, { label: string; detail: string }> = {};
+  for (const block of flattenBlocks(blocks)) {
+    explanations[block.path] = { label: 'Loading', detail: '' };
+  }
+  return explanations;
+}
+
+function mergeTokens(
+  a: vscode.CancellationToken,
+  b: vscode.CancellationToken,
+  source: vscode.CancellationTokenSource,
+): vscode.CancellationToken {
+  if (a.isCancellationRequested || b.isCancellationRequested) {
+    source.cancel();
+    return source.token;
+  }
+  a.onCancellationRequested(() => source.cancel());
+  b.onCancellationRequested(() => source.cancel());
+  return source.token;
+}
+
+function isCancelled(
+  error: unknown,
+  document: vscode.TextDocument,
+  extra: vscode.CancellationToken,
+): boolean {
+  if (document.isClosed || extra.isCancellationRequested || !isFileVisible(document.uri.toString())) {
+    return true;
+  }
+  if (isLlmError(error) && error.kind === 'cancelled') {
+    return true;
+  }
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+function isFileVisible(uri: string): boolean {
+  return vscode.window.visibleTextEditors.some((editor) => editor.document.uri.toString() === uri);
+}
+
+async function setExplainingContext(value: boolean): Promise<void> {
+  await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
 }
 
 function fileNameOf(document: vscode.TextDocument): string {

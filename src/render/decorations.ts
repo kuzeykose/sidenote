@@ -47,6 +47,12 @@ export interface RenderDecorationsInput {
   rightPadPx?: number;
   /** Override the measured longest line (tests / notes-table fixtures). */
   longestLineChars?: number;
+  /**
+   * `loading` draws dotted brackets and skeleton bars (#14). Default `fresh`.
+   * Cached / already-fresh blocks in a mixed file are an Open question;
+   * Explain shows loading for the in-flight request as a whole.
+   */
+  visual?: SpikeVisual;
 }
 
 export interface RenderDecorationsResult {
@@ -60,6 +66,7 @@ export interface RenderDecorationsResult {
   labelMaxLines: 0 | 1 | 2;
   /** Cached hover markdown keyed by block id / path. No provider calls. */
   hovers: Readonly<Record<string, string>>;
+  visual: SpikeVisual;
 }
 
 interface MarginSession {
@@ -100,9 +107,7 @@ export function clearDecorations(editor?: vscode.TextEditor): void {
       target.setDecorations(washType, []);
     }
   }
-  if (!target) {
-    lastResult = undefined;
-  }
+  lastResult = undefined;
 }
 
 export function lastMarginRender(): RenderDecorationsResult | undefined {
@@ -305,39 +310,59 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     explanations: asExplanationMap(input.explanations),
   });
 
+  const visual = input.visual ?? 'fresh';
+  const labelled = visual === 'loading' ? withLoadingLabels(layout) : layout;
   const caretLine = editor.selection?.active?.line ?? 0;
-  const activeBlockId = innermostBlockId(layout.blocks, caretLine);
-  const showActions = layout.stage !== 'bracket-only';
-  const hovers = hoverMarkdownByBlock(layout.blocks, showActions);
+  const activeBlockId =
+    visual === 'loading' ? undefined : innermostBlockId(labelled.blocks, caretLine);
+  const showActions = visual !== 'loading' && labelled.stage !== 'bracket-only';
+  const hovers =
+    visual === 'loading' ? {} : hoverMarkdownByBlock(labelled.blocks, showActions);
   const decorationCount = applyMarginSvg(
     editor,
-    layout,
-    'fresh',
+    labelled,
+    visual,
     characterWidthPx,
     metrics.lineHeightPx,
     activeBlockId,
     tabSize,
-    (blockId) => {
-      const markdown = hovers[blockId];
-      if (markdown === undefined) {
-        return undefined;
-      }
-      return hoverMarkdownString(markdown, showActions);
-    },
+    visual === 'loading'
+      ? undefined
+      : (blockId) => {
+          const markdown = hovers[blockId];
+          if (markdown === undefined) {
+            return undefined;
+          }
+          return hoverMarkdownString(markdown, showActions);
+        },
   );
 
   lastResult = {
-    stage: layout.stage,
-    nestedLanes: layout.nestedLanes,
+    stage: labelled.stage,
+    nestedLanes: labelled.nestedLanes,
     decorationCount,
     activeBlockId,
-    explainedCount: layout.blocks.length,
-    spacePx: layout.spacePx,
-    nestedFullNeedPx: layout.nestedFullNeedPx,
-    labelMaxLines: layout.labelMaxLines,
+    explainedCount: labelled.blocks.length,
+    spacePx: labelled.spacePx,
+    nestedFullNeedPx: labelled.nestedFullNeedPx,
+    labelMaxLines: labelled.labelMaxLines,
     hovers,
+    visual,
   };
   return lastResult;
+}
+
+/** Two skeleton bars in Full, one in Truncate, none in Bracket-only. */
+function withLoadingLabels(layout: MarginLayout): MarginLayout {
+  const lines: string[] =
+    layout.labelMaxLines === 2 ? ['', ''] : layout.labelMaxLines === 1 ? [''] : [];
+  return {
+    ...layout,
+    blocks: layout.blocks.map((block) => ({
+      ...block,
+      labelLines: lines,
+    })),
+  };
 }
 
 function applyMarginSvg(

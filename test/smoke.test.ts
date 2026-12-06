@@ -95,6 +95,7 @@ describe('scaffold', () => {
     expect(pkg.engines.vscode).toMatch(/^\^1\./);
     expect(pkg.contributes.commands.map((command) => command.command)).toEqual([
       'sidenote.explainFile',
+      'sidenote.explainBusy',
       'sidenote.explainSelection',
       'sidenote.setApiKey',
       'sidenote.clearCache',
