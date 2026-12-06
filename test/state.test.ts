@@ -47,6 +47,16 @@ describe('file loading state', () => {
     expect(loadingMessage()).toBeUndefined();
   });
 
+  it('finishExplain stores hashes so later reconcile can mark stale', () => {
+    beginExplain(FILE, 'main.tf', ['a', 'b']);
+    finishExplain(FILE, [
+      { id: 'a', hash: 'aaa' },
+      { id: 'b', hash: 'bbb' },
+    ]);
+    expect(getFileState(FILE).get('a')).toBe('fresh');
+    expect(getFileState(FILE).get('b')).toBe('fresh');
+  });
+
   it('does not import vscode', () => {
     const source = readFileSync(join(root, 'src/state.ts'), 'utf8');
     expect(source).not.toMatch(/from ['"]vscode['"]/);

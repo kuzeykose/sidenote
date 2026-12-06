@@ -101,6 +101,13 @@ describe('selectBlocksForExplain', () => {
     expect(selected.map((block) => block.path)).toEqual(['resource.aws_s3_bucket.deploys']);
   });
 
+  it('keeps only the hovered path for one-block re-explain', async () => {
+    const blocks = await loadBlocks('main.tf');
+    const selected = selectBlocksForExplain(blocks, 'block', undefined, 'resource.aws_s3_bucket.deploys');
+    expect(selected.map((block) => block.path)).toEqual(['resource.aws_s3_bucket.deploys']);
+    expect(selected[0]?.children).toEqual([]);
+  });
+
   it('includes a nested parent when the selection sits inside a child', async () => {
     const blocks = await loadBlocks('sg.tf');
     const ingress = flattenBlocks(blocks).find((block) =>

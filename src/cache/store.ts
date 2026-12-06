@@ -128,6 +128,23 @@ export async function write(
 }
 
 /**
+ * Drop one hash so the next Explain / Re-explain treats it as a miss.
+ * Other hashes in this workspace are left alone. A missing key is a no-op.
+ */
+export async function remove(
+  hash: string,
+  state: WorkspaceStateLike = requireState(),
+): Promise<void> {
+  const current = readMap(state);
+  if (!(hash in current)) {
+    return;
+  }
+  const next = { ...current };
+  delete next[hash];
+  await state.update(CACHE_STATE_KEY, next);
+}
+
+/**
  * Remove every cached description in this workspace. Does not touch
  * stored API keys or settings.
  */

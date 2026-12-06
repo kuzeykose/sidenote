@@ -40,6 +40,7 @@ export interface MarginBlock extends LaidOutBlock {
   detail: string;
   labelLines: string[];
   labelStartLine: number;
+  visual?: 'fresh' | 'loading' | 'stale';
 }
 
 export interface MarginLayout extends Omit<LayoutResult, 'blocks'> {

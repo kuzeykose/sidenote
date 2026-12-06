@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { findBlocks, flattenBlocks, type Block } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
-import { clear, lookup } from './cache/store';
+import { clear, lookup, remove } from './cache/store';
 import {
   CLAUDE_CODE_NO_API_KEY_MESSAGE,
   KEY_BASED_PROVIDER_IDS,
@@ -25,16 +25,26 @@ import {
 import { abortSignalFromCancellationToken, isLlmError } from './llm/provider';
 import {
   clearDecorations,
+  marginSessionInput,
   renderDecorations,
+  type RenderDecorationsInput,
   type RenderDecorationsResult,
 } from './render/decorations';
 import { COPY_COMMAND, REGENERATE_COMMAND } from './render/hover';
 import {
+  asExplanationMap,
+  type BlockExplanation,
+  type ExplanationMap,
+} from './render/margin';
+import {
   beginExplain,
   cancelExplain,
   finishExplain,
+  getFileState,
   isExplaining,
   loadingMessage,
+  reconcileHashes,
+  staleBlockIds,
 } from './state';
 
 export const COMMANDS = {
@@ -92,16 +102,25 @@ export async function copyDescription(
 }
 
 /**
- * Hover **Regenerate**. Stub until a later issue re-explains one block.
- * Invoking this from hover must not call a provider.
+ * Hover **Regenerate** / stale **Re-explain**. Re-explains only the hovered
+ * block. A missing payload, editor, or unexplained path is a no-op and
+ * does not call a provider.
  */
 export async function regenerateBlock(
   payload: { id?: string } | undefined,
 ): Promise<string | undefined> {
   const id = payload?.id;
-  void vscode.window.showInformationMessage(
-    `Sidenote: regenerate is a stub (${id ?? 'unknown block'}).`,
-  );
+  if (!id) {
+    return undefined;
+  }
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    return id;
+  }
+  if (!getFileState(editor.document.uri.toString()).has(id)) {
+    return id;
+  }
+  await runExplain('block', id);
   return id;
 }
 
@@ -154,7 +173,10 @@ export async function clearCache(): Promise<void> {
   );
 }
 
-async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | undefined> {
+async function runExplain(
+  scope: ExplainScope,
+  blockPath?: string,
+): Promise<ExplainCommandResult | undefined> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
     void vscode.window.showWarningMessage('Sidenote: open a file to explain.');
@@ -181,26 +203,38 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
   const blocks = await findBlocks(editor.document, {
     executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
   });
-  const selected = selectBlocksForExplain(blocks, scope, {
-    startLine: editor.selection.start.line,
-    endLine: editor.selection.end.line,
-  });
+  const selected = selectBlocksForExplain(
+    blocks,
+    scope,
+    {
+      startLine: editor.selection.start.line,
+      endLine: editor.selection.end.line,
+    },
+    blockPath,
+  );
 
   if (selected.length === 0) {
-    void vscode.window.showInformationMessage(
-      scope === 'selection'
-        ? 'Sidenote: no blocks intersect the selection.'
-        : 'Sidenote: no explainable blocks in this file.',
-    );
+    if (scope !== 'block') {
+      void vscode.window.showInformationMessage(
+        scope === 'selection'
+          ? 'Sidenote: no blocks intersect the selection.'
+          : 'Sidenote: no explainable blocks in this file.',
+      );
+    }
     return undefined;
   }
 
   const fileName = fileNameOf(editor.document);
   const fileKey = editor.document.uri.toString();
   const paths = flattenBlocks(selected).map((block) => block.path);
-  const showLoading = hasCacheMiss(selected, fileKey);
+  const previousSession = sessionsInput(fileKey);
+  const showLoading = scope !== 'block' && hasCacheMiss(selected, fileKey);
 
-  beginExplain(fileKey, fileName, paths);
+  if (scope === 'block') {
+    await evictBlockCache(selected[0]!, fileKey);
+  }
+
+  beginExplain(fileKey, fileName, paths, { merge: scope === 'block' });
   void setExplainingContext(true);
   if (showLoading) {
     renderDecorations(editor, {
@@ -251,15 +285,29 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
       closeSource.token.isCancellationRequested
     ) {
       cancelExplain(fileKey);
-      clearDecorations(editor);
+      if (scope !== 'block') {
+        clearDecorations(editor);
+      }
       return undefined;
     }
 
-    const rendered = renderDecorations(editor, {
-      blocks: selected,
-      explanations: explained.explanations,
+    const latest = await findBlocks(editor.document, {
+      executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
     });
-    finishExplain(fileKey, explained.paths);
+    finishExplain(fileKey, hashesOf(selected, explained.paths, fileKey));
+    reconcileHashes(fileKey, hashesOfAll(latest, fileKey));
+
+    const explanations = mergeExplanations(
+      scope === 'block' ? previousSession?.explanations : undefined,
+      explained.explanations,
+    );
+    const rendered = renderDecorations(editor, {
+      ...(previousSession ?? {}),
+      blocks: scope === 'block' ? latest : selected,
+      explanations,
+      visual: 'fresh',
+      staleBlockIds: staleBlockIds(fileKey),
+    });
 
     lastExplain = {
       ...explained,
@@ -270,7 +318,9 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
     return lastExplain;
   } catch (error) {
     cancelExplain(fileKey);
-    clearDecorations(editor);
+    if (scope !== 'block') {
+      clearDecorations(editor);
+    }
     if (isCancelled(error, editor.document, closeSource.token)) {
       return undefined;
     }
@@ -288,6 +338,67 @@ async function runExplain(scope: ExplainScope): Promise<ExplainCommandResult | u
     }
     void setExplainingContext(isExplaining());
   }
+}
+
+function sessionsInput(fileKey: string): RenderDecorationsInput | undefined {
+  return marginSessionInput(fileKey);
+}
+
+function mergeExplanations(
+  previous: ExplanationMap | undefined,
+  next: Record<string, BlockExplanation>,
+): Record<string, BlockExplanation> {
+  const merged: Record<string, BlockExplanation> = {};
+  if (previous !== undefined) {
+    for (const [id, explanation] of asExplanationMap(previous)) {
+      merged[id] = explanation;
+    }
+  }
+  return { ...merged, ...next };
+}
+
+function hashesOf(
+  blocks: readonly Block[],
+  paths: readonly string[],
+  fileKey: string,
+): { id: string; hash: string }[] {
+  const wanted = new Set(paths);
+  return flattenBlocks(blocks)
+    .filter((block) => wanted.has(block.path))
+    .map((block) => ({
+      id: block.path,
+      hash: hashBlock({
+        source: block.source,
+        languageId: block.languageId,
+        path: block.path,
+        fileKey,
+      }),
+    }));
+}
+
+function hashesOfAll(blocks: readonly Block[], fileKey: string): Map<string, string> {
+  return new Map(
+    flattenBlocks(blocks).map((block) => [
+      block.path,
+      hashBlock({
+        source: block.source,
+        languageId: block.languageId,
+        path: block.path,
+        fileKey,
+      }),
+    ]),
+  );
+}
+
+async function evictBlockCache(block: Block, fileKey: string): Promise<void> {
+  await remove(
+    hashBlock({
+      source: block.source,
+      languageId: block.languageId,
+      path: block.path,
+      fileKey,
+    }),
+  );
 }
 
 function hasCacheMiss(blocks: readonly Block[], fileKey: string): boolean {

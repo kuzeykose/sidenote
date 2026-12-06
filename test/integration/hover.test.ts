@@ -148,7 +148,13 @@ suite('Hover tooltip (real host)', () => {
     assert.equal(last?.decorationCount, result.decorationCount);
   });
 
-  test('Copy writes the description; Regenerate invokes the stub with no provider call', async () => {
+  test('Copy writes the description; Regenerate is a no-op without an explained block', async () => {
+    const document = await vscode.workspace.openTextDocument({
+      language: 'plaintext',
+      content: 'not explained',
+    });
+    await vscode.window.showTextDocument(document);
+
     await vscode.env.clipboard.writeText('sentinel');
     const copied = (await vscode.commands.executeCommand(
       'sidenote.copy',

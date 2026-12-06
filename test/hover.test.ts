@@ -11,6 +11,7 @@ import {
   REGENERATE_COMMAND,
   SPIKE_COPY_COMMAND,
   SPIKE_REGENERATE_COMMAND,
+  STALE_HOVER_MESSAGE,
   buildHoverMarkdown,
   hoverCommandPayload,
 } from '../src/render/hover';
@@ -98,6 +99,22 @@ describe('buildHoverMarkdown', () => {
     expect(markdown).toMatch(/\[Copy\]\(command:sidenote\.copy\?/);
   });
 
+  it('stale hover shows Re-explain instead of detail or Copy', () => {
+    const markdown = buildHoverMarkdown({
+      label: 'Creates the S3 bucket that stores deploy artifacts.',
+      detail:
+        'Creates the S3 bucket that stores deploy artifacts.\nBucket naming follows the deploy vocabulary.',
+      showActions: true,
+      blockId: BUCKET,
+      stale: true,
+    });
+    expect(markdown).toContain(STALE_HOVER_MESSAGE);
+    expect(markdown).toMatch(/\[Re-explain\]\(command:sidenote\.regenerate\?/);
+    expect(markdown).not.toContain('Copy');
+    expect(markdown).not.toContain('Bucket naming follows');
+    expect(markdown).not.toContain('Regenerate');
+  });
+
   it('shows only the one-line label in Bracket-only, with no actions', () => {
     const markdown = buildHoverMarkdown({
       label: 'Applies the coupon percent when one is present.',
@@ -152,7 +169,7 @@ describe('Copy and Regenerate commands', () => {
     expect(await copyDescription(undefined)).toBeUndefined();
   });
 
-  it('Regenerate is a stub that returns the block id and does not fetch', async () => {
+  it('Regenerate without an explained block is a no-op and does not fetch', async () => {
     const fetch = (): never => {
       throw new Error('hover must not call a provider');
     };
