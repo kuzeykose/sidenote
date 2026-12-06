@@ -1,12 +1,115 @@
 # Sidenote
 
-VS Code / Cursor extension that draws a bracket beside each code block in a right margin with a one-line LLM description.
+Sidenote is a VS Code / Cursor extension that draws a bracket beside each code block in a right margin, with a one-line LLM description. That layout is **Layout A**: a shared column after the longest line, nested lanes when blocks nest, and muted italic labels.
 
-By default Sidenote uses your **Claude subscription** through the locally installed [Claude Code](https://code.claude.com/docs/en/quickstart) CLI (`claude-code` provider). No API key is required. OpenAI, Anthropic, and OpenAI-compatible endpoints are optional: store a key with **Sidenote: Set API key** if you switch to one of those providers.
+It only explains when you ask. Opening a file, typing, moving the caret, hovering, and going stale never call a provider. There is no Sidenote backend. You bring your own model: the default is the local [Claude Code](https://code.claude.com/docs/en/quickstart) CLI (`claude-code`) and your Claude subscription. OpenAI, Anthropic, and OpenAI-compatible endpoints are optional.
 
-If the editor cannot find `claude` on PATH (common for GUI-launched apps on macOS), set `sidenote.claudeCodePath` or rely on the built-in fallbacks: `~/.claude/local/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, `~/.npm-global/bin/claude`.
+## Install
 
-This repository is in early scaffolding. Product docs, rendering, and explain-file wiring land in later issues.
+**From this repo (Extension Development Host)**
+
+```bash
+npm install
+```
+
+Press **F5** (`Run Extension`). A second window opens with Sidenote loaded.
+
+**From a `.vsix`**
+
+```bash
+npm install
+npm run vsix
+```
+
+In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.1.vsix`.
+
+## Providers
+
+The default provider is **Claude Code**. Sidenote runs the local `claude` CLI. No API key is stored. Install Claude Code, sign in with your Claude subscription, and keep `claude` on PATH.
+
+GUI-launched editors (especially on macOS) often have a short PATH. If Sidenote cannot find `claude`, set `sidenote.claudeCodePath`, or rely on the built-in fallbacks: `~/.claude/local/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, `~/.npm-global/bin/claude`.
+
+To use a key-based provider, set `sidenote.provider` to `openai`, `anthropic`, or `openai-compatible`, then run **Sidenote: Set API key**. Keys go in SecretStorage. Do not paste keys into `settings.json`.
+
+| Setting | What it does |
+| --- | --- |
+| `sidenote.provider` | `claude-code` (default), `openai`, `anthropic`, or `openai-compatible` |
+| `sidenote.model` | Model name. Optional for Claude Code (the CLI default is used when empty). Required for the key-based providers. |
+| `sidenote.baseUrl` | Base URL for **openai-compatible** only (Ollama, OpenRouter). Ignored for Claude Code, OpenAI, and Anthropic. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1` |
+| `sidenote.claudeCodePath` | Path to the Claude Code binary. Default `claude`. |
+
+**Sidenote: Set API key** stores or clears a key for the current key-based provider. If the current provider is Claude Code, it explains that no key is needed and can still set a key for OpenAI, Anthropic, or an OpenAI-compatible endpoint.
+
+## Commands
+
+Nothing in this list runs on its own.
+
+| Command | What it does |
+| --- | --- |
+| **Sidenote: Explain this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Also the sparkle button in the editor title. |
+| **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. |
+| **Sidenote: Set API key** | Store or clear a provider key in SecretStorage. |
+| **Sidenote: Clear cache** | Drop cached descriptions for this workspace. Drawn labels stay until you explain again. |
+
+Hover actions are not palette commands:
+
+- **Copy** writes the cached description to the clipboard. It does not call a provider.
+- **Regenerate** / **Re-explain** re-explains only the hovered block.
+
+Terraform / HCL is parsed in-process. Other languages use the editor’s document symbols, so coverage follows the language extensions you have installed.
+
+## Layout A
+
+Explained blocks get a `]`-style bracket in a shared column after the longest line. Labels are muted italic SVG text, not the editor font.
+
+| Stage | When | What you see |
+| --- | --- | --- |
+| **Full** | enough space | Two-line labels, 36px gap, nested lanes when blocks nest |
+| **Truncate** | less space, or nested Full does not fit | One-line ellipsis labels; nested Full falls back to a single shared lane |
+| **Bracket-only** | tight space | Brackets only; hover is the one-line label |
+
+The caret’s innermost explained block is active (slightly brighter). Ancestors stay inactive.
+
+The public API cannot read editor pixel width, so the running extension does not switch Full → Truncate → Bracket-only from a live resize. Nested Full that does not fit still falls back to Truncate. See [API gaps](#api-gaps).
+
+## Hover
+
+Hover the margin decoration (bracket / end of line), not the identifier.
+
+- **Full / Truncate:** cached detail, then **Regenerate** · **Copy**.
+- **Bracket-only:** the one-line label only. No Copy, no Regenerate.
+- **Stale:** “Code changed since this was explained.” and **Re-explain**. No cached detail, no Copy.
+
+The widget is VS Code’s markdown hover, not a custom card. Hover never calls a provider.
+
+## Loading
+
+While a request is in flight:
+
+- Brackets become dotted and labels become skeleton bars.
+- The title sparkle swaps to a spinning **Explaining…** (disabled; it does not start a second request).
+- A window progress item shows `Explaining <file>…` and can be cancelled.
+
+Closing the editor cancels the request. Loading always clears when the request ends.
+
+## Stale
+
+After a successful Explain, Sidenote stores the hash of the source that was described. Edits re-hash locally. A block whose hash changed goes stale on its own: dimmed (opacity 0.5), muted `#4A4A4A` / `#707070`, with a stale dot. Siblings that did not change stay fresh. Inserting a line *above* a block does not stale it (line numbers are not hashed). Inserting *inside* it does.
+
+Stale never triggers a provider call. Use hover **Re-explain** for that one block, or run Explain this file / Explain selection again.
+
+## Errors
+
+Failed Explain, Explain selection, and Re-explain show an ordinary VS Code warning. Sidenote does not retry in a loop. Good cached labels stay on screen. Loading is cleared.
+
+| Failure | What you see |
+| --- | --- |
+| Missing API key, or 401 | Warning; **Set API key** is offered for key-based providers. The stored secret is not deleted. |
+| Claude CLI missing or not signed in | The CLI message. **Set API key** is not offered. |
+| Rate limit (429) | One rate-limit warning. Existing labels stay. |
+| Malformed response | Nothing from that reply is cached or drawn. |
+| Timeout / other HTTP | One warning. One provider call. |
+| Cancel | Silent. Previous labels restored when the editor is still open. |
 
 ## Develop
 
@@ -14,14 +117,25 @@ This repository is in early scaffolding. Product docs, rendering, and explain-fi
 npm install
 npm run compile
 npm run lint
+npm run check-types
 npm test
 npm run test:integration
-```
-
-`npm run test:integration` launches a real VS Code via `@vscode/test-electron` (use `xvfb-run -a` on Linux) and runs `findBlocks` against the built-in TypeScript language server.
-
-Press **F5** (`Run Extension`) to open the Extension Development Host. Package a `.vsix` with:
-
-```bash
 npm run vsix
 ```
+
+`npm test` is Vitest (unit). `npm run test:integration` launches a real VS Code via `@vscode/test-electron`. On Linux use `xvfb-run -a npm run test:integration`.
+
+Press **F5** after `npm install` to try Explain this file on `fixtures/terraform/main.tf`.
+
+## Docs
+
+- Locked screens and measurements: [`docs/mocks/notes.md`](docs/mocks/notes.md)
+- VS Code API findings for Layout A: [`docs/spikes/right-margin-rendering.md`](docs/spikes/right-margin-rendering.md) (also linked as [`docs/rendering-spike.md`](docs/rendering-spike.md))
+
+## API gaps
+
+These are host limits, not polish bugs:
+
+- **Narrow-mode measurement.** There is no public API for editor pixel width ([microsoft/vscode#211579](https://github.com/microsoft/vscode/issues/211579)). Live Full → Truncate → Bracket-only on resize is not shipped. Nested Full that does not fit still falls back to Truncate.
+- **Hover chrome.** Actions are command URIs in VS Code’s markdown hover, not the 340px card in `S3-hover.png`. Placement is owned by the editor.
+- **Tab progress.** `window.withProgress` has no tab-strip location. Loading uses Window progress, the title spinner, and dotted brackets — not a 2px bar under the tab.
