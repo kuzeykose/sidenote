@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.8
+
+### Fixed
+
+- **Wiggly vertical bracket and misaligned label lines.** Each line’s slice was placed after that line’s real text, but the bar inside it was offset by a *guessed* character width, so the error grew with line length and stems on short and long lines landed a few px apart. Every slice is now pinned to one shared anchor column that CSS resolves in `ch` (the editor font’s real width): `calc(<columns>ch + <px>)`. Bars and labels sit fixed px right of it on every line; arms are drawn long and clipped at the text end.
+- **`1lh` height from 0.0.7 never applied.** Chromium draws a `content: url()` (`contentIconPath`) image at its intrinsic size and ignores the box’s width/height. The SVG is now a right-aligned CSS `background` stretched to `1lh`, so stems meet edge-to-edge whatever the real line height. VS Code has no `background` option, so it is passed through `textDecoration` (written verbatim into the rule).
+
 ## 0.0.7
 
 ### Fixed

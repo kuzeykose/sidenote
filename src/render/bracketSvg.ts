@@ -27,7 +27,10 @@ export type BracketRole = 'single' | 'first' | 'middle' | 'last';
 
 export interface LineLabelDraw {
   text: string;
+  /** Offset from this line's estimated text end (Unicode fallback). */
   x: number;
+  /** Absolute estimated px; the SVG slice places it relative to the anchor. */
+  xAbsPx: number;
   skeletonWidthPx: number;
   stale: boolean;
   opacity: number;
@@ -36,8 +39,11 @@ export interface LineLabelDraw {
 export interface LineSegmentDraw {
   id: string;
   role: BracketRole;
+  /** Offset from this line's estimated text end (Unicode fallback). */
   barX: number;
   armStartX: number;
+  /** Absolute estimated px; the SVG slice places it relative to the anchor. */
+  barAbsPx: number;
   strokeWidth: number;
   color: string;
   stale: boolean;
@@ -54,6 +60,30 @@ export interface LineDrawModel {
   segments: LineSegmentDraw[];
   labels: LineLabelDraw[];
   hoverBlockId?: string;
+  slice: LineSlice;
+}
+
+/**
+ * Where a line's SVG sits on screen. VS Code tells extensions neither the
+ * character width nor the line height, so `chars × characterWidthPx` is only
+ * a guess at where a line's text ends, and the error grows with line length.
+ *
+ * So nothing is placed relative to the text end. Every line's slice is
+ * pinned to one shared anchor column (the layout's leftmost bar), which CSS
+ * resolves in `ch` — the editor font's real character width. Bars and labels
+ * sit fixed px right of the anchor, so they line up on every line. Arms are
+ * drawn from x = 0 and clipped by the slice box, which starts at the real
+ * text end (+ arm inset).
+ */
+export interface LineSlice {
+  /** Real columns from this line's text end to the anchor. */
+  anchorOffsetColumns: number;
+  /** SVG x of the anchor column. */
+  leftRunPx: number;
+  /** SVG width; the part right of the anchor is `widthPx - leftRunPx`. */
+  widthPx: number;
+  /** Estimated px of the anchor column, to map absolute px into the SVG. */
+  anchorPx: number;
 }
 
 export const COLORS = {
@@ -84,6 +114,12 @@ export function planLineDrawings(
     }
   }
 
+  let anchorPx = Number.POSITIVE_INFINITY;
+  for (const block of layout.blocks) {
+    anchorPx = Math.min(anchorPx, block.barXPx);
+  }
+  const anchorColumns = anchorPx / Math.max(0.1, characterWidthPx);
+
   const models: LineDrawModel[] = [];
   for (const line of [...covered].sort((a, b) => a - b)) {
     const chars = lineChars[line] ?? 0;
@@ -110,9 +146,12 @@ export function planLineDrawings(
       );
     }
 
+    const slice = sliceFor(segments, labels, visual, chars, lineEndPx, anchorPx, anchorColumns);
+
     models.push({
       line,
       lineEndPx,
+      slice,
       width: Math.ceil(contentRight + 8),
       height: Math.max(1, Math.round(lineHeightPx)),
       opacity: lineVisual === 'stale' ? 0.5 : lineVisual === 'loading' ? 0.55 : 1,
@@ -125,46 +164,73 @@ export function planLineDrawings(
   return models;
 }
 
-/**
- * CSS box for a per-line SVG slice. Height is `1lh` (the host row), not our
- * px estimate — extensions cannot read the editor’s computed line height.
- * Width stays in px so lane geometry still matches layout math. The SVG uses
- * preserveAspectRatio=none so the stem stretches to fill that box.
- */
-export function lineSvgAttachmentSize(model: Pick<LineDrawModel, 'width' | 'height'>): {
+export interface LineSliceCss {
+  contentText: string;
   width: string;
   height: string;
   margin: string;
-} {
+  textDecoration: string;
+}
+
+/**
+ * `after` attachment CSS for a line slice (see `LineSlice`).
+ *
+ * The SVG is a `background`, not `contentIconPath`: Chromium draws a
+ * `content: url()` image at its intrinsic size and ignores the box's
+ * width/height, so it can be neither stretched to the row nor aligned to a
+ * column. VS Code has no `background` option, so it rides on
+ * `textDecoration` (VS Code writes it into the rule as `text-decoration:…;`,
+ * a long-standing extension idiom).
+ *
+ * - The box starts at the real text end + arm inset and ends `R` px right of
+ *   the anchor column: `calc(<columns>ch + <R − inset>px)`.
+ * - The SVG is right-aligned, so its anchor lands on the real anchor column
+ *   on every line. Arm overflow on the left is clipped by the box.
+ * - Height is `1lh` and the SVG stretches to it (`100%`), so stems meet
+ *   edge-to-edge whatever the real line height is.
+ */
+export function lineSliceCss(model: Pick<LineDrawModel, 'slice'>, svgUri: string): LineSliceCss {
+  const { anchorOffsetColumns, leftRunPx, widthPx } = model.slice;
+  const inset = LAYOUT.armInsetPx;
+  const rightPx = widthPx - leftRunPx;
+  const columns = Number(anchorOffsetColumns.toFixed(4));
   return {
-    width: `${Math.max(1, model.width)}px`,
+    contentText: '',
+    width: `max(${rightPx}px, calc(${columns}ch + ${rightPx - inset}px))`,
     height: '1lh',
-    margin: '0 0 0 0',
+    margin: `0 0 0 ${inset}px`,
+    textDecoration: `none; vertical-align: top; background: url("${svgUri}") right top / ${widthPx}px 100% no-repeat`,
   };
 }
 
 export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): string {
+  const { widthPx, leftRunPx, anchorPx } = model.slice;
+  const local = (absPx: number): number => leftRunPx + absPx - anchorPx;
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${model.width}" height="${model.height}" viewBox="0 0 ${model.width} ${model.height}" preserveAspectRatio="none">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${widthPx}" height="${model.height}" viewBox="0 0 ${widthPx} ${model.height}" preserveAspectRatio="none">`,
     `<g opacity="${model.opacity}">`,
   ];
 
   for (const segment of model.segments) {
-    const path = bracketPaths(segment, model.height, model.visual);
+    // Arms run from the slice's left edge; the CSS box clips them at the text.
+    const placed = { ...segment, barX: local(segment.barAbsPx), armStartX: 0 };
+    const path = bracketPaths(placed, model.height, model.visual);
     parts.push(withOpacity(path, segment.opacity, model.opacity));
   }
 
   if (model.visual === 'loading') {
-    for (const label of model.labels) {
+    for (const original of model.labels) {
+      const label = { ...original, x: local(original.xAbsPx) };
       const y = Math.round(model.height / 2 - 3);
       parts.push(
         `<rect x="${label.x.toFixed(1)}" y="${y}" width="${label.skeletonWidthPx.toFixed(1)}" height="6" rx="1.5" fill="${COLORS.skeleton}"/>`,
       );
     }
   } else {
-    for (const label of model.labels) {
+    for (const original of model.labels) {
+      const label = { ...original, x: local(original.xAbsPx) };
       const fill =
-        !label.stale && labelBelongsTo(model, label, activeBlockId)
+        !label.stale && labelBelongsTo(model, original, activeBlockId)
           ? COLORS.labelActive
           : COLORS.labelInactive;
       const y = Math.round(model.height * 0.72);
@@ -243,6 +309,7 @@ function segmentFor(
     role,
     barX: Math.max(1, block.barXPx - lineEndPx),
     armStartX: Math.max(0, armStartAbsolute - lineEndPx),
+    barAbsPx: block.barXPx,
     strokeWidth: active ? ACTIVE_STROKE : INACTIVE_STROKE,
     color: loading ? COLORS.bracketInactive : active ? COLORS.bracketActive : COLORS.bracketInactive,
     stale,
@@ -270,11 +337,45 @@ function labelsFor(
     {
       text: block.labelLines[index] ?? '',
       x: Math.max(0, block.labelXPx - lineEndPx),
+      xAbsPx: block.labelXPx,
       skeletonWidthPx: block.labelWidthPx * (widths[index] ?? 0.75),
       stale,
       opacity: stale && visual !== 'stale' ? 0.5 : 1,
     },
   ];
+}
+
+function sliceFor(
+  segments: readonly LineSegmentDraw[],
+  labels: readonly LineLabelDraw[],
+  visual: SpikeVisual,
+  chars: number,
+  lineEndPx: number,
+  anchorPx: number,
+  anchorColumns: number,
+): LineSlice {
+  const hasArm = segments.some((segment) => segment.role !== 'middle');
+  // Room left of the anchor for arms to reach the text. Generous, because the
+  // real distance is in real columns; the box clips whatever is not needed.
+  const leftRunPx = hasArm
+    ? Math.ceil(Math.max(0, anchorPx - lineEndPx) * 1.5) + 64
+    : 4;
+  let rightPx = 2;
+  for (const segment of segments) {
+    rightPx = Math.max(rightPx, segment.barAbsPx - anchorPx + 2);
+  }
+  for (const label of labels) {
+    rightPx = Math.max(
+      rightPx,
+      label.xAbsPx - anchorPx + (visual === 'loading' ? label.skeletonWidthPx : estimateTextWidth(label.text)),
+    );
+  }
+  return {
+    anchorOffsetColumns: anchorColumns - chars,
+    leftRunPx,
+    widthPx: Math.ceil(leftRunPx + rightPx + 8),
+    anchorPx,
+  };
 }
 
 function visualForCovering(

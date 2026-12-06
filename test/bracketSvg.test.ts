@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLineSvg,
   buildLineUnicode,
-  lineSvgAttachmentSize,
+  lineSliceCss,
   planLineDrawings,
   svgDataUri,
 } from '../src/render/bracketSvg';
@@ -73,18 +73,63 @@ describe('bracket SVG / unicode planners', () => {
     );
     expect(mid).toBeDefined();
     const svg = buildLineSvg(mid!);
-    expect(svg).toContain(`viewBox="0 0 ${mid!.width} ${mid!.height}"`);
+    expect(svg).toContain(`viewBox="0 0 ${mid!.slice.widthPx} ${mid!.height}"`);
     expect(svg).toContain('preserveAspectRatio="none"');
     expect(svg).toContain(`height="${mid!.height}" fill="#`);
     expect(svg).not.toContain('stroke-dasharray');
     expect(svg).not.toMatch(/<line[^>]*y1="0"[^>]*y2="19"/);
 
-    // Slice CSS height follows the host line box — not the px guess.
-    expect(lineSvgAttachmentSize(mid!)).toEqual({
-      width: `${mid!.width}px`,
-      height: '1lh',
-      margin: '0 0 0 0',
-    });
+    // The SVG is a background stretched to the host row (`1lh`), not a
+    // content image (Chromium ignores the box size for those).
+    const css = lineSliceCss(mid!, 'data:x');
+    expect(css.contentText).toBe('');
+    expect(css.height).toBe('1lh');
+    expect(css.textDecoration).toContain('vertical-align: top');
+    expect(css.textDecoration).toContain(`url("data:x") right top / ${mid!.slice.widthPx}px 100% no-repeat`);
+  });
+
+  it('puts each bar and label at the same real column on every line, whatever the real char width', () => {
+    const estimated = LAYOUT.characterWidthPx;
+    const models = planLineDrawings(layout, lineChars, estimated, 19, 'fresh', undefined);
+    expect(new Set(models.map((model) => model.lineEndPx)).size).toBeGreaterThan(1);
+
+    for (const realCh of [estimated * 0.85, estimated, estimated * 1.15]) {
+      // Lay the slice out the way CSS does: box starts at the real text end +
+      // margin, width from the calc(), SVG right-aligned inside it.
+      const placed = models.map((model) => {
+        const css = lineSliceCss(model, 'data:x');
+        const match = /^max\(([\d.]+)px, calc\((-?[\d.]+)ch \+ (-?[\d.]+)px\)\)$/.exec(css.width);
+        expect(match).not.toBeNull();
+        const [minPx, ch, px] = match!.slice(1).map(Number) as [number, number, number];
+        const boxLeft = (lineChars[model.line] ?? 0) * realCh + LAYOUT.armInsetPx;
+        const boxRight = boxLeft + Math.max(minPx, ch * realCh + px);
+        const svgLeft = boxRight - model.slice.widthPx;
+        const local = (abs: number) => svgLeft + model.slice.leftRunPx + abs - model.slice.anchorPx;
+        return { model, boxLeft, local };
+      });
+
+      for (const block of layout.blocks) {
+        const bars = placed.flatMap(({ model, local }) =>
+          model.segments.filter((s) => s.id === block.id).map((s) => local(s.barAbsPx)),
+        );
+        expect(bars.length).toBe(block.endLine - block.startLine + 1);
+        for (const x of bars) {
+          expect(x).toBeCloseTo(bars[0]!, 6);
+        }
+      }
+      const labelXs = placed.flatMap(({ model, local }) =>
+        model.labels.filter((l) => l.xAbsPx === layout.blocks[0]!.labelXPx).map((l) => local(l.xAbsPx)),
+      );
+      for (const x of labelXs) {
+        expect(x).toBeCloseTo(labelXs[0]!, 6);
+      }
+      // Arms are drawn from x = 0, so they always reach the clipped box edge.
+      for (const { model, boxLeft, local } of placed) {
+        if (model.segments.some((s) => s.role !== 'middle')) {
+          expect(local(model.slice.anchorPx) - model.slice.leftRunPx).toBeLessThanOrEqual(boxLeft + 1e-6);
+        }
+      }
+    }
   });
 
   it('dims a stale sibling independently and draws a stale dot on its label', () => {

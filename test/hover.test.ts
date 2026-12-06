@@ -217,7 +217,9 @@ describe('renderDecorations hoverMessage', () => {
       enabledCommands: [COPY_COMMAND, REGENERATE_COMMAND],
     });
     expect(
-      marginOptions!.every((option) => option.renderOptions?.after?.contentIconPath !== undefined),
+      marginOptions!.every((option) =>
+        option.renderOptions?.after?.textDecoration?.includes('url("data:image/svg+xml'),
+      ),
     ).toBe(true);
   });
 
@@ -281,8 +283,8 @@ describe('renderDecorations hoverMessage', () => {
       .filter((options) => options.some((option) => option.renderOptions?.after))
       .at(-1)
       ?.map((option) => {
-        const path = option.renderOptions?.after?.contentIconPath as { fsPath?: string } | undefined;
-        return path?.fsPath ?? '';
+        const decoration = option.renderOptions?.after?.textDecoration ?? '';
+        return decodeURIComponent(/url\("([^"]+)"\)/.exec(decoration)?.[1] ?? '');
       })
       .join('\n');
     expect(svg).toMatch(/Outer|Inner|wrapper|helper/);
