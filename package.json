@@ -20,8 +20,9 @@
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
     "onCommand:sidenote.clearCache",
-    "onCommand:sidenote.spikeRender",
-    "onCommand:sidenote.spikeClear"
+      "onCommand:sidenote.spikeRender",
+      "onCommand:sidenote.spikeClear",
+      "onCommand:sidenote.previewMargin"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -55,6 +56,11 @@
       {
         "command": "sidenote.spikeClear",
         "title": "Spike: clear decorations",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.previewMargin",
+        "title": "Preview margin (fixture explanations)",
         "category": "Sidenote"
       }
     ],

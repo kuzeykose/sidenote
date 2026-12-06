@@ -93,6 +93,7 @@ describe('scaffold', () => {
       'sidenote.clearCache',
       'sidenote.spikeRender',
       'sidenote.spikeClear',
+      'sidenote.previewMargin',
     ]);
   });
 });

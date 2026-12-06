@@ -18,7 +18,13 @@ import { createOpenAIProvider } from './llm/openai';
 import { describeUncachedBlocks } from './llm/batch';
 import { buildPrompt, parseBlockResponse } from './llm/prompt';
 import { getProvider } from './llm/provider';
-import { renderDecorations } from './render/decorations';
+import {
+  lastMarginRender,
+  registerRenderer,
+  renderDecorations,
+  type RenderDecorationsInput,
+  type RenderDecorationsResult,
+} from './render/decorations';
 import { registerHover } from './render/hover';
 import { computeLayout } from './render/layout';
 import { getFileState } from './state';
@@ -54,6 +60,11 @@ export type SidenoteExtensionApi = {
     workspaceState: Record<string, unknown>;
     globalState: Record<string, unknown>;
   };
+  renderDecorations: (
+    editor: vscode.TextEditor,
+    input: RenderDecorationsInput,
+  ) => RenderDecorationsResult;
+  lastMarginRender: () => RenderDecorationsResult | undefined;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -63,6 +74,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
   });
   initializeCache(context.workspaceState);
   registerCommands(context);
+  registerRenderer(context);
 
   return {
     getConfig,
@@ -73,6 +85,8 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
       workspaceState: snapshotMemento(context.workspaceState),
       globalState: snapshotMemento(context.globalState),
     }),
+    renderDecorations,
+    lastMarginRender,
   };
 }
 

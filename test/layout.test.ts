@@ -7,6 +7,7 @@ import {
   availableSpacePx,
   computeLayout,
   flattenExtents,
+  nestedFullNeedPx,
   stageForSpace,
   type BlockExtent,
   type LayoutInput,
@@ -361,6 +362,7 @@ describe('sg.tf nested lanes', () => {
   it('matches inner 200px lane, outer 236px label, same-depth bars share x', () => {
     const result = nestedLayout(1400);
     expect(result.stage).toBe('full');
+    expect(result.nestedLanes).toBe(true);
     expect(result.maxDepth).toBe(1);
     expect(result.blocks).toHaveLength(4);
     expect(result.laneStridePx).toBe(LAYOUT.innerLabelWidthPx);
@@ -383,33 +385,82 @@ describe('sg.tf nested lanes', () => {
     expect(outer[0]!.labelXPx - outer[0]!.barXPx).toBe(14);
   });
 
-  it('keeps every nested lane on the 830px mock pane instead of dropping one', () => {
+  it('falls back to Truncate one-lane when nested Full does not fit the 830px mock', () => {
     const result = nestedLayout(830);
-    expect(result.stage).toBe('full');
     expect(result.spacePx).toBeCloseTo(251.2);
-    const nestedBudget = 36 + 200 + 236;
-    expect(nestedBudget).toBeGreaterThan(result.spacePx);
+    expect(nestedFullNeedPx(1)).toBe(36 + 200 + 236);
+    expect(result.nestedFullNeedPx).toBe(472);
+    expect(result.nestedFullNeedPx).toBeGreaterThan(result.spacePx);
+    expect(result.stage).toBe('truncate');
+    expect(result.nestedLanes).toBe(false);
+    expect(result.labelMaxLines).toBe(1);
     expect(result.blocks).toHaveLength(4);
-    expect(result.blocks.filter((block) => block.depth === 1)[0]?.labelWidthPx).toBe(200);
-    expect(result.blocks.filter((block) => block.depth === 0)[0]?.labelWidthPx).toBe(236);
+    expect(new Set(result.blocks.map((block) => block.barXPx)).size).toBe(1);
+    expect(result.blocks.every((block) => block.lane === 0)).toBe(true);
+    expect(result.blocks.every((block) => block.labelWidthPx === 200)).toBe(true);
+    expect(result.blocks.filter((block) => block.depth === 1)).toHaveLength(2);
+    expect(result.blocks.filter((block) => block.depth === 0)).toHaveLength(2);
   });
 
-  it('still shows both lanes in Truncate and Bracket-only', () => {
+  it('draws nested Full lanes once space covers 36+200+236', () => {
+    const justShort = nestedLayout(editorWidthForSpace(471));
+    expect(justShort.spacePx).toBeLessThan(472);
+    expect(justShort.stage).toBe('truncate');
+    expect(justShort.nestedLanes).toBe(false);
+
+    const justFits = nestedLayout(editorWidthForSpace(473));
+    expect(justFits.spacePx).toBeGreaterThanOrEqual(472);
+    expect(justFits.stage).toBe('full');
+    expect(justFits.nestedLanes).toBe(true);
+    expect(justFits.labelMaxLines).toBe(2);
+    const inner = justFits.blocks.filter((block) => block.depth === 1);
+    const outer = justFits.blocks.filter((block) => block.depth === 0);
+    expect(inner[0]?.labelWidthPx).toBe(200);
+    expect(outer[0]?.labelWidthPx).toBe(236);
+    expect(outer[0]!.barXPx - inner[0]!.barXPx).toBe(200);
+  });
+
+  it('collapses Truncate nested to one lane; Bracket-only keeps compact lanes', () => {
     const truncated = nestedLayout(760);
     expect(truncated.stage).toBe('truncate');
+    expect(truncated.nestedLanes).toBe(false);
     expect(truncated.blocks).toHaveLength(4);
     expect(truncated.labelMaxLines).toBe(1);
-    expect(truncated.blocks.filter((b) => b.depth === 1)[0]?.labelWidthPx).toBe(200);
-    expect(truncated.blocks.filter((b) => b.depth === 0)[0]?.labelWidthPx).toBe(236);
+    expect(new Set(truncated.blocks.map((block) => block.barXPx)).size).toBe(1);
+    expect(truncated.blocks.every((block) => block.labelWidthPx === truncated.blocks[0]?.labelWidthPx)).toBe(
+      true,
+    );
+    expect(truncated.blocks[0]?.labelWidthPx).toBeCloseTo(145.2);
+    expect(truncated.blocks[0]?.labelWidthPx).toBeGreaterThanOrEqual(LAYOUT.minLabelWidthPx);
 
     const brackets = nestedLayout(626);
     expect(brackets.stage).toBe('bracket-only');
+    expect(brackets.nestedLanes).toBe(true);
     expect(brackets.blocks).toHaveLength(4);
     expect(brackets.laneStridePx).toBe(8);
     expect(brackets.blocks.every((block) => block.labelWidthPx === 0)).toBe(true);
     const inner = brackets.blocks.find((block) => block.depth === 1)!;
     const outer = brackets.blocks.find((block) => block.depth === 0)!;
     expect(outer.barXPx - inner.barXPx).toBe(8);
+  });
+
+  it('honors stageOverride Full nested lanes even when space is too small', () => {
+    const forced = computeLayout({
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+      longestLineChars: LONGEST,
+      gutterPx: GUTTER,
+      rightPadPx: PAD,
+      lineCharCounts: SG_LINE_CHARS,
+      stageOverride: 'full',
+      blocks: SG_TF_TREE,
+    });
+    expect(forced.spacePx).toBeCloseTo(251.2);
+    expect(forced.stage).toBe('full');
+    expect(forced.nestedLanes).toBe(true);
+    expect(forced.labelMaxLines).toBe(2);
+    expect(forced.blocks.filter((block) => block.depth === 1)[0]?.labelWidthPx).toBe(200);
+    expect(forced.blocks.filter((block) => block.depth === 0)[0]?.labelWidthPx).toBe(236);
   });
 
   it('starts nested arms from each extent’s own first and last line', () => {
@@ -447,6 +498,8 @@ describe('nesting edge cases', () => {
     });
 
     expect(result.maxDepth).toBe(2);
+    expect(result.nestedLanes).toBe(true);
+    expect(result.nestedFullNeedPx).toBe(36 + 200 * 2 + 236);
     expect(result.blocks).toHaveLength(5);
     const byDepth = (depth: number) => result.blocks.filter((block) => block.depth === depth);
     expect(new Set(byDepth(0).map((block) => block.barXPx)).size).toBe(1);
@@ -496,9 +549,37 @@ describe('nesting edge cases', () => {
   it('returns pane geometry and no blocks when the list is empty', () => {
     const result = layout({ editorWidthPx: 830, blocks: [] });
     expect(result.stage).toBe('full');
+    expect(result.nestedLanes).toBe(false);
     expect(result.blocks).toEqual([]);
     expect(result.maxDepth).toBe(0);
     expect(result.washClipPx).toBeCloseTo(LONGEST * CH + 20);
+  });
+
+  it('demotes three-level Full to Truncate one-lane on the 830px mock', () => {
+    const result = layout({
+      editorWidthPx: 830,
+      blocks: [
+        {
+          startLine: 0,
+          endLine: 30,
+          depth: 0,
+          children: [
+            {
+              startLine: 2,
+              endLine: 20,
+              depth: 1,
+              children: [{ startLine: 4, endLine: 10, depth: 2 }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(nestedFullNeedPx(2)).toBe(672);
+    expect(result.spacePx).toBeLessThan(672);
+    expect(result.stage).toBe('truncate');
+    expect(result.nestedLanes).toBe(false);
+    expect(result.blocks).toHaveLength(3);
+    expect(result.blocks.every((block) => block.lane === 0)).toBe(true);
   });
 });
 

@@ -11,15 +11,143 @@ import {
   SPIKE_REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
+import { LAYOUT, type LayoutStage } from './layout';
+import {
+  editorLineHeightPx,
+  estimatedCharWidthPx,
+  visibleCharCount,
+} from './labels';
+import {
+  asExplanationMap,
+  innermostBlockId,
+  layoutMargin,
+  type ExplanationMap,
+  type MarginLayout,
+  type RenderBlock,
+} from './margin';
 import type { SpikeLayoutResult } from './spikeLayout';
 import { locateSpikeBlocks, type LocatedSpikeBlock } from './spikeFixture';
+
+export interface RenderDecorationsInput {
+  /**
+   * Extents to draw. Typically `findBlocks` output. Blocks without an
+   * explanation are skipped. Nested depth is recomputed among explained
+   * extents only.
+   */
+  blocks: readonly RenderBlock[];
+  /** Margin text keyed by `Block.path` or `BlockExtent.id`. */
+  explanations: ExplanationMap;
+  /**
+   * Editor pane width in CSS pixels. The public API cannot measure this
+   * (microsoft/vscode#211579). Defaults to the 830px notes mock.
+   */
+  editorWidthPx?: number;
+  characterWidthPx?: number;
+  gutterPx?: number;
+  rightPadPx?: number;
+  /** Override the measured longest line (tests / notes-table fixtures). */
+  longestLineChars?: number;
+}
+
+export interface RenderDecorationsResult {
+  stage: LayoutStage;
+  nestedLanes: boolean;
+  decorationCount: number;
+  activeBlockId: string | undefined;
+  explainedCount: number;
+  spacePx: number;
+  nestedFullNeedPx: number;
+  labelMaxLines: 0 | 1 | 2;
+}
+
+interface MarginSession {
+  input: RenderDecorationsInput;
+}
 
 let marginType: vscode.TextEditorDecorationType | undefined;
 let washType: vscode.TextEditorDecorationType | undefined;
 let inlayProvider: vscode.Disposable | undefined;
+let rendererRegistered = false;
+let redrawTimer: ReturnType<typeof setTimeout> | undefined;
+let lastResult: RenderDecorationsResult | undefined;
 
-/** Architecture stub from #1. The shipping renderer is #11. */
-export function renderDecorations(_editor: unknown, _blocks: unknown[]): void {}
+const sessions = new Map<string, MarginSession>();
+
+const REDRAW_DEBOUNCE_MS = 32;
+
+/**
+ * Draw Layout A for explained blocks. Re-render on later caret / visible /
+ * config events does not call an LLM or Explain.
+ */
+export function renderDecorations(
+  editor: vscode.TextEditor,
+  input: RenderDecorationsInput,
+): RenderDecorationsResult {
+  sessions.set(editor.document.uri.toString(), { input: { ...input } });
+  return drawMargin(editor, input);
+}
+
+export function clearDecorations(editor?: vscode.TextEditor): void {
+  const target = editor ?? vscode.window.activeTextEditor;
+  if (target) {
+    sessions.delete(target.document.uri.toString());
+    if (marginType) {
+      target.setDecorations(marginType, []);
+    }
+    if (washType) {
+      target.setDecorations(washType, []);
+    }
+  }
+  if (!target) {
+    lastResult = undefined;
+  }
+}
+
+export function lastMarginRender(): RenderDecorationsResult | undefined {
+  return lastResult;
+}
+
+export function registerRenderer(context: vscode.ExtensionContext): void {
+  if (rendererRegistered) {
+    return;
+  }
+  rendererRegistered = true;
+  context.subscriptions.push(
+    vscode.window.onDidChangeTextEditorSelection((event) => {
+      scheduleRedraw(event.textEditor);
+    }),
+    vscode.window.onDidChangeTextEditorVisibleRanges((event) => {
+      scheduleRedraw(event.textEditor);
+    }),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor) {
+        scheduleRedraw(editor);
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (
+        !event.affectsConfiguration('editor.fontSize') &&
+        !event.affectsConfiguration('editor.fontFamily') &&
+        !event.affectsConfiguration('editor.lineHeight') &&
+        !event.affectsConfiguration('editor.tabSize')
+      ) {
+        return;
+      }
+      for (const editor of vscode.window.visibleTextEditors) {
+        scheduleRedraw(editor);
+      }
+    }),
+    {
+      dispose() {
+        if (redrawTimer !== undefined) {
+          clearTimeout(redrawTimer);
+          redrawTimer = undefined;
+        }
+        rendererRegistered = false;
+      },
+    },
+  );
+}
 
 export function clearSpikeDecorations(editor?: vscode.TextEditor): void {
   inlayProvider?.dispose();
@@ -45,42 +173,23 @@ export function applySvgDecorations(
   activeBlockId: string | undefined,
   tabSize: number,
 ): number {
-  ensureTypes();
-  clearInlays();
-
-  const lineChars = charsFor(editor.document, tabSize);
-  const models = planLineDrawings(
+  const byId = new Map(blocks.map((block) => [block.id, block]));
+  return applyMarginSvg(
+    editor,
     layout,
-    lineChars,
+    visual,
     characterWidthPx,
     lineHeightPx,
-    visual,
     activeBlockId,
+    tabSize,
+    (blockId) => {
+      const hoverBlock = byId.get(blockId);
+      if (!hoverBlock) {
+        return undefined;
+      }
+      return decorationHover(hoverBlock, layout.stage !== 'bracket-only');
+    },
   );
-
-  const byId = new Map(blocks.map((block) => [block.id, block]));
-  const options: vscode.DecorationOptions[] = models.map((model) => {
-    const svg = buildLineSvg(model, activeBlockId);
-    const hoverBlock = model.hoverBlockId ? byId.get(model.hoverBlockId) : undefined;
-    return {
-      range: endOfLineRange(editor.document, model.line),
-      hoverMessage: hoverBlock
-        ? decorationHover(hoverBlock, layout.stage !== 'bracket-only')
-        : undefined,
-      renderOptions: {
-        after: {
-          contentIconPath: vscode.Uri.parse(svgDataUri(svg)),
-          width: `${model.width}px`,
-          height: `${model.height}px`,
-          margin: '0 0 0 0',
-        },
-      },
-    };
-  });
-
-  editor.setDecorations(marginType!, options);
-  applyWash(editor, layout, activeBlockId);
-  return options.length;
 }
 
 export function applyUnicodeDecorations(
@@ -174,6 +283,113 @@ export function blocksFromDocument(
   return locateSpikeBlocks(document.getText(), undefined, tabSize);
 }
 
+function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): RenderDecorationsResult {
+  const tabSize = numericTabSize(editor);
+  const metrics = editorMetrics(editor, tabSize);
+  const characterWidthPx = input.characterWidthPx ?? metrics.characterWidthPx;
+  const lineChars = metrics.lineChars;
+  const longestLineChars =
+    input.longestLineChars ?? Math.max(1, ...lineChars, 0);
+  const editorWidthPx = input.editorWidthPx ?? LAYOUT.mockFullEditorWidthPx;
+
+  const layout = layoutMargin({
+    editorWidthPx,
+    characterWidthPx,
+    longestLineChars,
+    gutterPx: input.gutterPx,
+    rightPadPx: input.rightPadPx,
+    lineCharCounts: lineChars,
+    blocks: input.blocks,
+    explanations: asExplanationMap(input.explanations),
+  });
+
+  const caretLine = editor.selection?.active?.line ?? 0;
+  const activeBlockId = innermostBlockId(layout.blocks, caretLine);
+  const decorationCount = applyMarginSvg(
+    editor,
+    layout,
+    'fresh',
+    characterWidthPx,
+    metrics.lineHeightPx,
+    activeBlockId,
+    tabSize,
+  );
+
+  lastResult = {
+    stage: layout.stage,
+    nestedLanes: layout.nestedLanes,
+    decorationCount,
+    activeBlockId,
+    explainedCount: layout.blocks.length,
+    spacePx: layout.spacePx,
+    nestedFullNeedPx: layout.nestedFullNeedPx,
+    labelMaxLines: layout.labelMaxLines,
+  };
+  return lastResult;
+}
+
+function applyMarginSvg(
+  editor: vscode.TextEditor,
+  layout: MarginLayout | SpikeLayoutResult,
+  visual: SpikeVisual,
+  characterWidthPx: number,
+  lineHeightPx: number,
+  activeBlockId: string | undefined,
+  tabSize: number,
+  hoverFor?: (blockId: string) => vscode.MarkdownString | undefined,
+): number {
+  ensureTypes();
+  clearInlays();
+
+  const lineChars = charsFor(editor.document, tabSize);
+  const models = planLineDrawings(
+    layout,
+    lineChars,
+    characterWidthPx,
+    lineHeightPx,
+    visual,
+    activeBlockId,
+  );
+
+  const options: vscode.DecorationOptions[] = models.map((model) => {
+    const svg = buildLineSvg(model, activeBlockId);
+    const hover = model.hoverBlockId && hoverFor ? hoverFor(model.hoverBlockId) : undefined;
+    return {
+      range: endOfLineRange(editor.document, model.line),
+      hoverMessage: hover,
+      renderOptions: {
+        after: {
+          contentIconPath: vscode.Uri.parse(svgDataUri(svg)),
+          width: `${model.width}px`,
+          height: `${model.height}px`,
+          margin: '0 0 0 0',
+        },
+      },
+    };
+  });
+
+  editor.setDecorations(marginType!, options);
+  applyWash(editor, layout, activeBlockId);
+  return options.length;
+}
+
+function scheduleRedraw(editor: vscode.TextEditor): void {
+  if (!sessions.has(editor.document.uri.toString())) {
+    return;
+  }
+  if (redrawTimer !== undefined) {
+    clearTimeout(redrawTimer);
+  }
+  redrawTimer = setTimeout(() => {
+    redrawTimer = undefined;
+    const session = sessions.get(editor.document.uri.toString());
+    if (!session) {
+      return;
+    }
+    drawMargin(editor, session.input);
+  }, REDRAW_DEBOUNCE_MS);
+}
+
 function ensureTypes(): void {
   marginType ??= vscode.window.createTextEditorDecorationType({
     rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
@@ -186,7 +402,7 @@ function ensureTypes(): void {
 
 function applyWash(
   editor: vscode.TextEditor,
-  layout: SpikeLayoutResult,
+  layout: { blocks: readonly { id?: string; startLine: number; endLine: number }[] },
   activeBlockId: string | undefined,
 ): void {
   if (!washType) {
@@ -235,14 +451,34 @@ function endOfLineRange(document: vscode.TextDocument, line: number): vscode.Ran
 function charsFor(document: vscode.TextDocument, tabSize: number): number[] {
   const counts: number[] = [];
   for (let line = 0; line < document.lineCount; line++) {
-    const text = document.lineAt(line).text;
-    let count = 0;
-    for (const char of text) {
-      count += char === '\t' ? tabSize - (count % tabSize) : 1;
-    }
-    counts.push(count);
+    counts.push(visibleCharCount(document.lineAt(line).text, tabSize));
   }
   return counts;
+}
+
+function editorMetrics(
+  editor: vscode.TextEditor,
+  tabSize: number,
+): {
+  fontSize: number;
+  lineHeightPx: number;
+  characterWidthPx: number;
+  lineChars: number[];
+} {
+  const config = vscode.workspace.getConfiguration('editor', editor.document);
+  const fontSize = config.get<number>('fontSize', 14);
+  const lineHeightSetting = config.get<number>('lineHeight', 0);
+  return {
+    fontSize,
+    lineHeightPx: editorLineHeightPx(fontSize, lineHeightSetting),
+    characterWidthPx: estimatedCharWidthPx(fontSize),
+    lineChars: charsFor(editor.document, tabSize),
+  };
+}
+
+function numericTabSize(editor: vscode.TextEditor): number {
+  const tabSize = editor.options.tabSize;
+  return typeof tabSize === 'number' && tabSize > 0 ? tabSize : 4;
 }
 
 function clearInlays(): void {
