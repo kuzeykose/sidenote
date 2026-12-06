@@ -248,6 +248,7 @@ async function runExplain(
   }
 
   beginExplain(fileKey, fileName, paths, { merge: true });
+  refreshSidenoteStatusBar();
   void setExplainingContext(true);
   if (showLoading) {
     renderDecorations(editor, {
@@ -530,6 +531,7 @@ function isFileVisible(uri: string): boolean {
 }
 
 async function setExplainingContext(value: boolean): Promise<void> {
+  refreshSidenoteStatusBar();
   await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
   refreshSidenoteStatusBar();
 }

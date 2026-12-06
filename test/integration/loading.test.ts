@@ -211,7 +211,10 @@ suite('Loading state (real host)', () => {
     assert.deepEqual(loading?.hovers, {});
     assert.equal(api.isExplaining(), true);
     assert.equal(api.loadingMessage(), 'Explaining main.tf…');
-    assert.match(api.statusBar()?.text ?? '', /Explaining/);
+    await waitFor(
+      () => api.statusBar()?.text ?? '',
+      (text) => /Explaining/.test(text),
+    );
     const uri = editor.document.uri.toString();
     assert.equal(api.getFileState(uri).get('resource.aws_s3_bucket.deploys'), 'loading');
     assert.equal(provider.calls, 1);
