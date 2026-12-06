@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BRACKET_SLICE_OVERLAP_PX,
   buildLineSvg,
   buildLineUnicode,
-  lineSvgAttachmentSize,
   planLineDrawings,
   svgDataUri,
 } from '../src/render/bracketSvg';
@@ -44,9 +42,14 @@ describe('bracket SVG / unicode planners', () => {
     expect(first?.segments.some((segment) => segment.id === 'processOrder')).toBe(true);
   });
 
-  it('draws 1px paths and italic SVG text; loading uses dashed strokes and skeleton rects', () => {
+  it('draws italic SVG text; loading uses dashed strokes and skeleton rects', () => {
     const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', 'applyDiscount');
-    expect(buildLineSvg(models[0]!, 'applyDiscount')).toContain('stroke-width="1"');
+    const first = models.find((model) =>
+      model.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'first'),
+    );
+    expect(first).toBeDefined();
+    expect(buildLineSvg(first!, 'applyDiscount')).toContain('stroke-width="1.25"');
+    expect(buildLineSvg(first!, 'applyDiscount')).toContain('<rect');
     const labeled = models.find((model) => model.labels.length > 0);
     expect(labeled).toBeDefined();
     const svg = buildLineSvg(labeled!, 'applyDiscount');
@@ -62,22 +65,17 @@ describe('bracket SVG / unicode planners', () => {
     expect(loadingSvg).not.toContain('<text');
   });
 
-  it('extends middle verticals past the line box and sizes the attachment with overlap', () => {
+  it('draws middle verticals as edge-to-edge filled rects (not stroked lines)', () => {
     const models = planLineDrawings(layout, lineChars, LAYOUT.characterWidthPx, 19, 'fresh', 'applyDiscount');
     const mid = models.find((model) =>
       model.segments.some((segment) => segment.id === 'applyDiscount' && segment.role === 'middle'),
     );
     expect(mid).toBeDefined();
     const svg = buildLineSvg(mid!);
-    const overlap = BRACKET_SLICE_OVERLAP_PX;
-    expect(svg).toContain(`viewBox="0 ${-overlap} ${mid!.width} ${mid!.height + 2 * overlap}"`);
-    expect(svg).toMatch(new RegExp(`y1="${-overlap}(\\.0)?"`));
-    expect(svg).toMatch(new RegExp(`y2="${mid!.height + overlap}(\\.0)?"`));
+    expect(svg).toContain(`viewBox="0 0 ${mid!.width} ${mid!.height}"`);
+    expect(svg).toContain(`height="${mid!.height}" fill="#`);
     expect(svg).not.toContain('stroke-dasharray');
-
-    const size = lineSvgAttachmentSize(mid!);
-    expect(size.height).toBe(`${mid!.height + 2 * overlap}px`);
-    expect(size.margin).toBe(`-${overlap}px 0 0 0`);
+    expect(svg).not.toMatch(/<line[^>]*y1="0"[^>]*y2="19"/);
   });
 
   it('dims a stale sibling independently and draws a stale dot on its label', () => {

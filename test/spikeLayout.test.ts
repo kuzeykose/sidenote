@@ -50,9 +50,9 @@ describe('spike label wrapping and measurements', () => {
     expect(estimatedCharWidthPx(14)).toBeCloseTo(8.4);
     expect(goldenLineHeightRatio('linux')).toBe(1.35);
     expect(goldenLineHeightRatio('darwin')).toBe(1.5);
-    expect(editorLineHeightPx(14, 0, 'linux')).toBe(Math.round(14 * 1.35));
-    expect(editorLineHeightPx(14, 0, 'darwin')).toBe(Math.round(14 * 1.5));
-    expect(editorLineHeightPx(14, 1.5)).toBeCloseTo(21);
+    expect(editorLineHeightPx(14, 0, 'linux')).toBe(Math.ceil(14 * 1.35));
+    expect(editorLineHeightPx(14, 0, 'darwin')).toBe(Math.ceil(14 * 1.5));
+    expect(editorLineHeightPx(14, 1.5)).toBe(Math.ceil(14 * 1.5));
     expect(editorLineHeightPx(14, 20)).toBe(20);
   });
 });

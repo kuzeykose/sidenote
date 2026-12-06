@@ -69,13 +69,6 @@ export const COLORS = {
 export const ACTIVE_STROKE = 1.25;
 export const INACTIVE_STROKE = 1;
 
-/**
- * Extra px above/below each line SVG so vertical bracket strokes overlap the
- * next/previous slice. Seals gaps when estimated line height is slightly short
- * of the host’s real row height (zoom, font metrics, platform ratio drift).
- */
-export const BRACKET_SLICE_OVERLAP_PX = 2;
-
 export function planLineDrawings(
   layout: LabelledLayout,
   lineChars: readonly number[],
@@ -133,15 +126,13 @@ export function planLineDrawings(
 }
 
 export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): string {
-  const overlap = BRACKET_SLICE_OVERLAP_PX;
-  const svgHeight = model.height + 2 * overlap;
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${model.width}" height="${svgHeight}" viewBox="0 ${-overlap} ${model.width} ${svgHeight}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${model.width}" height="${model.height}" viewBox="0 0 ${model.width} ${model.height}">`,
     `<g opacity="${model.opacity}">`,
   ];
 
   for (const segment of model.segments) {
-    const path = bracketPaths(segment, model.height, model.visual, overlap);
+    const path = bracketPaths(segment, model.height, model.visual);
     parts.push(withOpacity(path, segment.opacity, model.opacity));
   }
 
@@ -174,20 +165,6 @@ export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): stri
 
   parts.push('</g></svg>');
   return parts.join('');
-}
-
-/** CSS size + negative top margin so overlapping SVG slices stack on one line. */
-export function lineSvgAttachmentSize(model: Pick<LineDrawModel, 'width' | 'height'>): {
-  width: string;
-  height: string;
-  margin: string;
-} {
-  const overlap = BRACKET_SLICE_OVERLAP_PX;
-  return {
-    width: `${model.width}px`,
-    height: `${model.height + 2 * overlap}px`,
-    margin: `-${overlap}px 0 0 0`,
-  };
 }
 
 export function svgDataUri(svg: string): string {
@@ -302,34 +279,58 @@ function withOpacity(markup: string, elementOpacity: number, lineOpacity: number
   return `<g opacity="${elementOpacity}">${markup}</g>`;
 }
 
-function bracketPaths(
-  segment: LineSegmentDraw,
-  height: number,
-  visual: SpikeVisual,
-  overlap = BRACKET_SLICE_OVERLAP_PX,
-): string {
+function bracketPaths(segment: LineSegmentDraw, height: number, visual: SpikeVisual): string {
   const x = segment.barX.toFixed(1);
-  const dash = visual === 'loading' ? ' stroke-dasharray="3.5 3"' : '';
-  const common = `fill="none" stroke="${segment.color}" stroke-width="${segment.strokeWidth}" stroke-linecap="square"${dash}`;
   const mid = height / 2;
   const armY = mid.toFixed(1);
   const armX = Math.min(segment.armStartX, segment.barX - 1).toFixed(1);
-  const top = (-overlap).toFixed(1);
-  const bottom = (height + overlap).toFixed(1);
   const pieces: string[] = [];
 
+  // Loading keeps stroked dashes. Fresh/stale verticals use filled rects so
+  // adjacent per-line slices meet edge-to-edge (strokes are centered and clip
+  // at y=0 / y=height, which reintroduces the dashed gaps).
+  if (visual === 'loading') {
+    const dash = ' stroke-dasharray="3.5 3"';
+    const common = `fill="none" stroke="${segment.color}" stroke-width="${segment.strokeWidth}" stroke-linecap="square"${dash}`;
+    if (segment.role === 'middle') {
+      pieces.push(`<line x1="${x}" y1="0" x2="${x}" y2="${height}" ${common}/>`);
+    } else if (segment.role === 'first') {
+      pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${common}/>`);
+      pieces.push(`<line x1="${x}" y1="${armY}" x2="${x}" y2="${height}" ${common}/>`);
+    } else if (segment.role === 'last') {
+      pieces.push(`<line x1="${x}" y1="0" x2="${x}" y2="${armY}" ${common}/>`);
+      pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${common}/>`);
+    } else {
+      pieces.push(`<line x1="${armX}" y1="2" x2="${x}" y2="2" ${common}/>`);
+      pieces.push(`<line x1="${x}" y1="2" x2="${x}" y2="${height - 2}" ${common}/>`);
+      pieces.push(`<line x1="${armX}" y1="${height - 2}" x2="${x}" y2="${height - 2}" ${common}/>`);
+    }
+    return pieces.join('');
+  }
+
+  const sw = segment.strokeWidth;
+  const barLeft = (segment.barX - sw / 2).toFixed(1);
+  const armStroke = `fill="none" stroke="${segment.color}" stroke-width="${sw}" stroke-linecap="square"`;
   if (segment.role === 'middle') {
-    pieces.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" ${common}/>`);
+    pieces.push(
+      `<rect x="${barLeft}" y="0" width="${sw}" height="${height}" fill="${segment.color}"/>`,
+    );
   } else if (segment.role === 'first') {
-    pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${common}/>`);
-    pieces.push(`<line x1="${x}" y1="${armY}" x2="${x}" y2="${bottom}" ${common}/>`);
+    pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${armStroke}/>`);
+    pieces.push(
+      `<rect x="${barLeft}" y="${mid}" width="${sw}" height="${Math.max(0, height - mid)}" fill="${segment.color}"/>`,
+    );
   } else if (segment.role === 'last') {
-    pieces.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${armY}" ${common}/>`);
-    pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${common}/>`);
+    pieces.push(
+      `<rect x="${barLeft}" y="0" width="${sw}" height="${mid}" fill="${segment.color}"/>`,
+    );
+    pieces.push(`<line x1="${armX}" y1="${armY}" x2="${x}" y2="${armY}" ${armStroke}/>`);
   } else {
-    pieces.push(`<line x1="${armX}" y1="2" x2="${x}" y2="2" ${common}/>`);
-    pieces.push(`<line x1="${x}" y1="2" x2="${x}" y2="${height - 2}" ${common}/>`);
-    pieces.push(`<line x1="${armX}" y1="${height - 2}" x2="${x}" y2="${height - 2}" ${common}/>`);
+    pieces.push(`<line x1="${armX}" y1="2" x2="${x}" y2="2" ${armStroke}/>`);
+    pieces.push(
+      `<rect x="${barLeft}" y="2" width="${sw}" height="${Math.max(0, height - 4)}" fill="${segment.color}"/>`,
+    );
+    pieces.push(`<line x1="${armX}" y1="${height - 2}" x2="${x}" y2="${height - 2}" ${armStroke}/>`);
   }
 
   return pieces.join('');

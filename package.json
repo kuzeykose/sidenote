@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "publisher": "kuzeykose",
   "private": true,
   "repository": {

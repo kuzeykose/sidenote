@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.0.6
+
+### Fixed
+
+- **Dashed bracket / empty-box regression.** The 0.0.5 attempt to seal gaps by expanding each SVG with a negative margin broke decoration layout (empty outlined boxes). Vertical bracket stems are now edge-to-edge filled rects (not stroked lines, which clip at the SVG boundary), line-height uses VS Code’s platform golden ratio with `ceil`, and decoration sizing is back to exact row pixels—no overlap hack.
+
 ## 0.0.5
 
 ### Fixed
 
-- **Dashed / gapped vertical bracket.** Per-line SVG slices used Linux’s `fontSize × 1.35` line height on every platform, so on macOS (VS Code’s `× 1.5`) each slice was short of the real row and left visible gaps. Line-height estimation now matches VS Code’s golden ratio per platform, and vertical strokes overlap neighboring slices by 2px so seams stay sealed under zoom/font drift.
+- **Dashed / gapped vertical bracket (partial).** Matched macOS `fontSize × 1.5` line-height estimation. The overlap/negative-margin approach in this build was reverted in 0.0.6 after it broke rendering.
 
 ## 0.0.4
 

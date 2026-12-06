@@ -38,10 +38,12 @@ export function editorLineHeightPx(
   platform: NodeJS.Platform = process.platform,
 ): number {
   if (lineHeightSetting === 0) {
-    return Math.round(fontSize * goldenLineHeightRatio(platform));
+    // Prefer ceil so per-line SVG slices are never shorter than the host row
+    // (a short slice leaves a visible gap that reads as a dashed bracket).
+    return Math.ceil(fontSize * goldenLineHeightRatio(platform));
   }
   if (lineHeightSetting < 8) {
-    return fontSize * lineHeightSetting;
+    return Math.ceil(fontSize * lineHeightSetting);
   }
   return lineHeightSetting;
 }
