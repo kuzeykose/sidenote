@@ -23,6 +23,7 @@ import {
 } from './explain';
 import { abortSignalFromCancellationToken, isLlmError } from './llm/provider';
 import { renderDecorations, type RenderDecorationsResult } from './render/decorations';
+import { COPY_COMMAND, REGENERATE_COMMAND } from './render/hover';
 
 export const COMMANDS = {
   explainFile: 'sidenote.explainFile',
@@ -51,7 +52,37 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(COMMANDS.explainSelection, () => explainSelection()),
     vscode.commands.registerCommand(COMMANDS.setApiKey, () => setApiKey(context)),
     vscode.commands.registerCommand(COMMANDS.clearCache, clearCache),
+    vscode.commands.registerCommand(COPY_COMMAND, copyDescription),
+    vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
   );
+}
+
+/**
+ * Hover **Copy**. Writes the cached description. Does not call a provider.
+ */
+export async function copyDescription(
+  payload: { text?: string } | undefined,
+): Promise<string | undefined> {
+  const text = payload?.text;
+  if (!text) {
+    return undefined;
+  }
+  await vscode.env.clipboard.writeText(text);
+  return text;
+}
+
+/**
+ * Hover **Regenerate**. Stub until a later issue re-explains one block.
+ * Invoking this from hover must not call a provider.
+ */
+export async function regenerateBlock(
+  payload: { id?: string } | undefined,
+): Promise<string | undefined> {
+  const id = payload?.id;
+  void vscode.window.showInformationMessage(
+    `Sidenote: regenerate is a stub (${id ?? 'unknown block'}).`,
+  );
+  return id;
 }
 
 export async function explainFile(): Promise<ExplainCommandResult | undefined> {

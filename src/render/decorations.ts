@@ -7,8 +7,8 @@ import {
   type SpikeVisual,
 } from './bracketSvg';
 import {
-  SPIKE_COPY_COMMAND,
-  SPIKE_REGENERATE_COMMAND,
+  COPY_COMMAND,
+  REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
 import { LAYOUT, type LayoutStage } from './layout';
@@ -58,6 +58,8 @@ export interface RenderDecorationsResult {
   spacePx: number;
   nestedFullNeedPx: number;
   labelMaxLines: 0 | 1 | 2;
+  /** Cached hover markdown keyed by block id / path. No provider calls. */
+  hovers: Readonly<Record<string, string>>;
 }
 
 interface MarginSession {
@@ -305,7 +307,8 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
 
   const caretLine = editor.selection?.active?.line ?? 0;
   const activeBlockId = innermostBlockId(layout.blocks, caretLine);
-  const byId = new Map(layout.blocks.map((block) => [block.id, block]));
+  const showActions = layout.stage !== 'bracket-only';
+  const hovers = hoverMarkdownByBlock(layout.blocks, showActions);
   const decorationCount = applyMarginSvg(
     editor,
     layout,
@@ -315,11 +318,11 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     activeBlockId,
     tabSize,
     (blockId) => {
-      const block = byId.get(blockId);
-      if (!block) {
+      const markdown = hovers[blockId];
+      if (markdown === undefined) {
         return undefined;
       }
-      return productHover(block);
+      return hoverMarkdownString(markdown, showActions);
     },
   );
 
@@ -332,6 +335,7 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     spacePx: layout.spacePx,
     nestedFullNeedPx: layout.nestedFullNeedPx,
     labelMaxLines: layout.labelMaxLines,
+    hovers,
   };
   return lastResult;
 }
@@ -428,36 +432,42 @@ function applyWash(
   ]);
 }
 
+function hoverMarkdownByBlock(
+  blocks: readonly { id: string; description: string; detail: string }[],
+  showActions: boolean,
+): Record<string, string> {
+  const hovers: Record<string, string> = {};
+  for (const block of blocks) {
+    hovers[block.id] = buildHoverMarkdown({
+      label: block.description,
+      detail: block.detail,
+      showActions,
+      blockId: block.id,
+    });
+  }
+  return hovers;
+}
+
 function decorationHover(
   block: LocatedSpikeBlock,
   showActions: boolean,
 ): vscode.MarkdownString {
-  const md = new vscode.MarkdownString(
+  return hoverMarkdownString(
     buildHoverMarkdown({
       label: block.label,
       detail: block.detail,
       showActions,
       blockId: block.id,
     }),
-    true,
+    showActions,
   );
-  md.isTrusted = {
-    enabledCommands: [SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND],
-  };
-  return md;
 }
 
-function productHover(block: { id: string; description: string; detail: string }): vscode.MarkdownString {
-  const md = new vscode.MarkdownString(
-    buildHoverMarkdown({
-      label: block.description,
-      detail: block.detail,
-      showActions: false,
-      blockId: block.id,
-    }),
-    true,
-  );
-  md.isTrusted = false;
+function hoverMarkdownString(markdown: string, showActions: boolean): vscode.MarkdownString {
+  const md = new vscode.MarkdownString(markdown, true);
+  md.isTrusted = showActions
+    ? { enabledCommands: [COPY_COMMAND, REGENERATE_COMMAND] }
+    : false;
   return md;
 }
 

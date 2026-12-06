@@ -7,7 +7,7 @@ import {
 } from '../src/render/bracketSvg';
 import { LAYOUT } from '../src/render/layout';
 import { layoutSpike } from '../src/render/spikeLayout';
-import { buildHoverMarkdown, SPIKE_COPY_COMMAND, SPIKE_REGENERATE_COMMAND } from '../src/render/hover';
+import { COPY_COMMAND, REGENERATE_COMMAND, buildHoverMarkdown } from '../src/render/hover';
 import { SPIKE_FIXTURE_SOURCE, locateSpikeBlocks } from '../src/render/spikeFixture';
 
 describe('bracket SVG / unicode planners', () => {
@@ -76,7 +76,7 @@ describe('bracket SVG / unicode planners', () => {
 });
 
 describe('hover markdown', () => {
-  it('includes command URIs for Full/Truncate and omits them in Bracket-only', () => {
+  it('includes command URIs for Full/Truncate and the one-line label in Bracket-only', () => {
     const withActions = buildHoverMarkdown({
       label: 'one-liner',
       detail: 'longer detail\npercent is 0–100.\nInputs: total.',
@@ -84,8 +84,8 @@ describe('hover markdown', () => {
       blockId: 'applyDiscount',
     });
     expect(withActions).toContain('longer detail\n\npercent is 0–100.\n\nInputs: total.');
-    expect(withActions).toContain(`command:${SPIKE_REGENERATE_COMMAND}?`);
-    expect(withActions).toContain(`command:${SPIKE_COPY_COMMAND}?`);
+    expect(withActions).toContain(`command:${REGENERATE_COMMAND}?`);
+    expect(withActions).toContain(`command:${COPY_COMMAND}?`);
 
     const compact = buildHoverMarkdown({
       label: 'one-liner',
@@ -93,7 +93,7 @@ describe('hover markdown', () => {
       showActions: false,
       blockId: 'applyDiscount',
     });
-    expect(compact).toBe('longer detail');
+    expect(compact).toBe('one-liner');
     expect(compact).not.toContain('command:');
   });
 });

@@ -112,7 +112,7 @@ export function planLineDrawings(
       visual,
       segments,
       labels,
-      hoverBlockId: covering[covering.length - 1]?.id,
+      hoverBlockId: innermostCoveringId(covering),
     });
   }
   return models;
@@ -287,6 +287,25 @@ function escapeXml(text: string): string {
 
 function clampIndex(value: number, length: number): number {
   return Math.max(0, Math.min(length - 1, value));
+}
+
+/** Smallest span among blocks covering this line — the margin label under the pointer. */
+function innermostCoveringId(
+  covering: readonly Pick<LabelledLayoutBlock, 'id' | 'startLine' | 'endLine'>[],
+): string | undefined {
+  let best: (typeof covering)[number] | undefined;
+  for (const block of covering) {
+    if (!best) {
+      best = block;
+      continue;
+    }
+    const span = block.endLine - block.startLine;
+    const bestSpan = best.endLine - best.startLine;
+    if (span < bestSpan) {
+      best = block;
+    }
+  }
+  return best?.id;
 }
 
 function labelBelongsTo(
