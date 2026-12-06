@@ -22,7 +22,13 @@ import {
   type ExplainBlocksResult,
   type ExplainScope,
 } from './explain';
-import { abortSignalFromCancellationToken, isLlmError } from './llm/provider';
+import {
+  SET_API_KEY_ACTION,
+  abortSignalFromCancellationToken,
+  explainFailureNotice,
+  isLlmError,
+  type ExplainFailureNotice,
+} from './llm/provider';
 import {
   clearDecorations,
   marginSessionInput,
@@ -66,9 +72,15 @@ export type ExplainCommandResult = ExplainBlocksResult & {
 
 let extensionContext: vscode.ExtensionContext | undefined;
 let lastExplain: ExplainCommandResult | undefined;
+let lastFailure: ExplainFailureNotice | undefined;
 
 export function lastExplainCommand(): ExplainCommandResult | undefined {
   return lastExplain;
+}
+
+/** Last user-facing Explain failure. Undefined after success or a silent cancel. */
+export function lastExplainFailure(): ExplainFailureNotice | undefined {
+  return lastFailure;
 }
 
 export function registerCommands(context: vscode.ExtensionContext): void {
@@ -187,16 +199,15 @@ async function runExplain(
     return undefined;
   }
 
+  lastFailure = undefined;
+
   const { provider } = getConfig();
   const apiKey = await getApiKey(provider);
   if (!canSendExplain(provider, apiKey)) {
-    const choice = await vscode.window.showWarningMessage(
-      `Sidenote needs an API key for ${PROVIDER_LABELS[provider]} before it can explain.`,
-      'Set API key',
-    );
-    if (choice === 'Set API key' && extensionContext) {
-      await setApiKey(extensionContext);
-    }
+    notifyExplainFailure({
+      message: `Sidenote needs an API key for ${PROVIDER_LABELS[provider]} before it can explain.`,
+      offerSetApiKey: true,
+    });
     return undefined;
   }
 
@@ -234,7 +245,7 @@ async function runExplain(
     await evictBlockCache(selected[0]!, fileKey);
   }
 
-  beginExplain(fileKey, fileName, paths, { merge: scope === 'block' });
+  beginExplain(fileKey, fileName, paths, { merge: true });
   void setExplainingContext(true);
   if (showLoading) {
     renderDecorations(editor, {
@@ -285,9 +296,7 @@ async function runExplain(
       closeSource.token.isCancellationRequested
     ) {
       cancelExplain(fileKey);
-      if (scope !== 'block') {
-        clearDecorations(editor);
-      }
+      restoreAfterFailure(editor, previousSession, { editorGone: true });
       return undefined;
     }
 
@@ -318,16 +327,19 @@ async function runExplain(
     return lastExplain;
   } catch (error) {
     cancelExplain(fileKey);
-    if (scope !== 'block') {
-      clearDecorations(editor);
-    }
+    restoreAfterFailure(editor, previousSession, {
+      editorGone:
+        editor.document.isClosed ||
+        !isFileVisible(fileKey) ||
+        closeSource.token.isCancellationRequested,
+    });
     if (isCancelled(error, editor.document, closeSource.token)) {
       return undefined;
     }
-    const message = isLlmError(error)
-      ? error.message
-      : 'Sidenote could not explain this file.';
-    void vscode.window.showWarningMessage(message);
+    notifyExplainFailure(explainFailureNotice(error) ?? {
+      message: 'Sidenote could not explain this file.',
+      offerSetApiKey: false,
+    });
     return undefined;
   } finally {
     closeSub.dispose();
@@ -338,6 +350,38 @@ async function runExplain(
     }
     void setExplainingContext(isExplaining());
   }
+}
+
+function restoreAfterFailure(
+  editor: vscode.TextEditor,
+  previous: RenderDecorationsInput | undefined,
+  options?: { editorGone?: boolean },
+): void {
+  if (options?.editorGone || editor.document.isClosed || !isFileVisible(editor.document.uri.toString())) {
+    clearDecorations(editor);
+    return;
+  }
+  if (previous !== undefined && previous.visual !== 'loading') {
+    renderDecorations(editor, {
+      ...previous,
+      visual: 'fresh',
+    });
+    return;
+  }
+  clearDecorations(editor);
+}
+
+function notifyExplainFailure(notice: ExplainFailureNotice): void {
+  lastFailure = notice;
+  if (notice.offerSetApiKey) {
+    void vscode.window.showWarningMessage(notice.message, SET_API_KEY_ACTION).then((choice) => {
+      if (choice === SET_API_KEY_ACTION && extensionContext) {
+        void setApiKey(extensionContext);
+      }
+    });
+    return;
+  }
+  void vscode.window.showWarningMessage(notice.message);
 }
 
 function sessionsInput(fileKey: string): RenderDecorationsInput | undefined {

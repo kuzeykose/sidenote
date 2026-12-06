@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
 import { clear, initializeCache, lookup, write } from './cache/store';
-import { lastExplainCommand, registerCommands } from './commands';
+import { lastExplainCommand, lastExplainFailure, registerCommands } from './commands';
 import {
   CONFIG_SECTION,
   deleteApiKey,
@@ -68,6 +68,7 @@ export type SidenoteExtensionApi = {
   ) => RenderDecorationsResult;
   lastMarginRender: () => RenderDecorationsResult | undefined;
   lastExplain: typeof lastExplainCommand;
+  lastExplainFailure: typeof lastExplainFailure;
   setTestProvider: (provider: LlmProvider | undefined) => void;
   isExplaining: typeof isExplaining;
   loadingMessage: typeof loadingMessage;
@@ -95,6 +96,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     renderDecorations,
     lastMarginRender,
     lastExplain: lastExplainCommand,
+    lastExplainFailure,
     setTestProvider,
     isExplaining,
     loadingMessage,

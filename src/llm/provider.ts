@@ -1,5 +1,5 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { getConfig, type ProviderId } from '../config';
+import { PROVIDER_LABELS, getConfig, type ProviderId } from '../config';
 import { createAnthropicProvider } from './anthropic';
 import { createClaudeCodeProvider } from './claudeCode';
 import { createOpenAIProvider } from './openai';
@@ -92,7 +92,79 @@ export class LlmError extends Error {
 }
 
 export function isLlmError(error: unknown): error is LlmError {
-  return error instanceof LlmError;
+  if (error instanceof LlmError) {
+    return true;
+  }
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const record = error as { name?: unknown; kind?: unknown; message?: unknown; provider?: unknown };
+  return (
+    record.name === 'LlmError' &&
+    typeof record.kind === 'string' &&
+    (LLM_ERROR_KINDS as readonly string[]).includes(record.kind) &&
+    typeof record.message === 'string' &&
+    typeof record.provider === 'string'
+  );
+}
+
+export const SET_API_KEY_ACTION = 'Set API key';
+
+export type ExplainFailureNotice = {
+  message: string;
+  offerSetApiKey: boolean;
+};
+
+/**
+ * User-facing copy for a failed Explain. `undefined` means stay silent
+ * (cancellation). Never instructs a retry loop.
+ */
+export function explainFailureNotice(error: unknown): ExplainFailureNotice | undefined {
+  if (isLlmError(error)) {
+    if (error.kind === 'cancelled') {
+      return undefined;
+    }
+    if (error.kind === 'auth') {
+      if (error.provider === 'claude-code') {
+        return { message: `Sidenote: ${error.message}`, offerSetApiKey: false };
+      }
+      return {
+        message: `Sidenote could not authenticate with ${PROVIDER_LABELS[error.provider]}. Check the API key.`,
+        offerSetApiKey: true,
+      };
+    }
+    if (error.kind === 'rate_limit') {
+      return {
+        message: 'Sidenote was rate-limited. Existing labels were left as they were.',
+        offerSetApiKey: false,
+      };
+    }
+    if (error.kind === 'parse') {
+      return {
+        message:
+          'Sidenote could not use the provider response. Nothing from that reply was cached or drawn.',
+        offerSetApiKey: false,
+      };
+    }
+    if (error.kind === 'timeout') {
+      return {
+        message: `Sidenote timed out waiting for ${PROVIDER_LABELS[error.provider]}.`,
+        offerSetApiKey: false,
+      };
+    }
+    if (error.kind === 'config') {
+      return { message: `Sidenote: ${error.message}`, offerSetApiKey: false };
+    }
+  }
+
+  if (isNamedError(error, 'AbortError')) {
+    return undefined;
+  }
+
+  return {
+    message: 'Sidenote could not explain this file.',
+    offerSetApiKey: false,
+  };
 }
 
 /**
