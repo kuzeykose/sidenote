@@ -23,9 +23,22 @@ export function visibleCharCount(text: string, tabSize = 4): number {
   return count;
 }
 
-export function editorLineHeightPx(fontSize: number, lineHeightSetting: number): number {
+/**
+ * VS Code `BareFontInfo` golden ratio when `editor.lineHeight` is 0:
+ * 1.5 on macOS, 1.35 elsewhere. Using the Linux ratio on Darwin leaves a
+ * multi-pixel gap between per-line bracket SVGs (looks dashed).
+ */
+export function goldenLineHeightRatio(platform: NodeJS.Platform = process.platform): number {
+  return platform === 'darwin' ? 1.5 : 1.35;
+}
+
+export function editorLineHeightPx(
+  fontSize: number,
+  lineHeightSetting: number,
+  platform: NodeJS.Platform = process.platform,
+): number {
   if (lineHeightSetting === 0) {
-    return Math.round(fontSize * 1.35);
+    return Math.round(fontSize * goldenLineHeightRatio(platform));
   }
   if (lineHeightSetting < 8) {
     return fontSize * lineHeightSetting;

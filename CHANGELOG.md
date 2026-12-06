@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.5
+
+### Fixed
+
+- **Dashed / gapped vertical bracket.** Per-line SVG slices used Linux’s `fontSize × 1.35` line height on every platform, so on macOS (VS Code’s `× 1.5`) each slice was short of the real row and left visible gaps. Line-height estimation now matches VS Code’s golden ratio per platform, and vertical strokes overlap neighboring slices by 2px so seams stay sealed under zoom/font drift.
+
 ## 0.0.4
 
 ### Fixed

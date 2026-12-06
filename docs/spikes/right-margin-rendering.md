@@ -122,7 +122,7 @@ Hard limits (not bugs in our code):
 | Layout A rule | Decoration reality |
 | --- | --- |
 | Shared column 36px after the **longest** line | Possible only by **estimating** `ch` from `editor.fontSize` (notes use 8.4px at 14pt). There is no API for real glyph width or editor px. |
-| Continuous `]` with per-line arms | Approximate: each line draws a slice of the bracket (`first` / `middle` / `last`). Slices are not guaranteed to meet if line height or zoom disagrees with the SVG `height`. |
+| Continuous `]` with per-line arms | Approximate: each line draws a slice of the bracket (`first` / `middle` / `last`). Verticals overlap neighboring slices by 2px and line height uses VS Code’s platform golden ratio (1.5 macOS / 1.35 else) so seams stay sealed under typical zoom; extreme mismatch can still show a gap. |
 | Two-line Inter Italic 12/16 labels | `contentText` **ignores newlines** ([microsoft/vscode#63600](https://github.com/microsoft/vscode/issues/63600), [#188641](https://github.com/microsoft/vscode/issues/188641)). Two lines means either SVG `<text>` (prototype) or splitting the two lines onto two source lines near the bracket’s vertical center. The editor font is not Inter; SVG `font-family` is a fallback. |
 | Nested lanes at different x | Multiple `after` attachments on the **same line concatenate** in type order. They do not overlay. Nested brackets **must** be composited into one SVG (or one `contentText`) per line. |
 | Active 2% wash clipped 20px past the longest code line | `isWholeLine` + `backgroundColor` tints the **viewport** line, including the margin. There is no clip-to-column API. |

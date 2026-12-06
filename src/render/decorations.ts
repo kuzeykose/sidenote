@@ -9,6 +9,7 @@ import {
 import {
   buildLineSvg,
   buildLineUnicode,
+  lineSvgAttachmentSize,
   planLineDrawings,
   svgDataUri,
   type SpikeVisual,
@@ -447,6 +448,7 @@ function applyMarginSvg(
 
   const options: vscode.DecorationOptions[] = models.map((model) => {
     const svg = buildLineSvg(model, activeBlockId);
+    const size = lineSvgAttachmentSize(model);
     const hover = model.hoverBlockId && hoverFor ? hoverFor(model.hoverBlockId) : undefined;
     return {
       range: endOfLineRange(editor.document, model.line),
@@ -454,9 +456,9 @@ function applyMarginSvg(
       renderOptions: {
         after: {
           contentIconPath: vscode.Uri.parse(svgDataUri(svg)),
-          width: `${model.width}px`,
-          height: `${model.height}px`,
-          margin: '0 0 0 0',
+          width: size.width,
+          height: size.height,
+          margin: size.margin,
         },
       },
     };

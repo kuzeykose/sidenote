@@ -17,6 +17,7 @@ import {
   editorLineHeightPx,
   ellipsis,
   estimatedCharWidthPx,
+  goldenLineHeightRatio,
   labelCharWidthPx,
   visibleCharCount,
   wrapLabel,
@@ -32,6 +33,7 @@ export {
   editorLineHeightPx,
   ellipsis,
   estimatedCharWidthPx,
+  goldenLineHeightRatio,
   visibleCharCount,
   wrapLabel,
 };
