@@ -159,6 +159,7 @@ export function explainFailureNotice(error: unknown): ExplainFailureNotice | und
         message:
           'Sidenote could not use the provider response. Nothing from that reply was cached or drawn.',
         offerSetApiKey: false,
+        offerShowLog: true,
       };
     }
     if (error.kind === 'timeout') {

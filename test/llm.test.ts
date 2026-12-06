@@ -715,7 +715,27 @@ describe('Claude Code errors', () => {
     expect(logs.some((line) => line.includes('cwd: /tmp/sidenote-ws'))).toBe(true);
     expect(logs.some((line) => /elapsedMs: \d+/.test(line))).toBe(true);
     expect(logs.some((line) => line.includes('still starting MCP'))).toBe(true);
-    expect(logs.join('\n')).not.toContain('{}');
+    expect(logs.join('\n')).toContain('--- prompt');
+    expect((error as LlmError).message).not.toContain('{}');
+  });
+
+  it('logs the prompt, stdout envelope, and extracted result text', async () => {
+    await setup({ provider: 'claude-code' });
+    const logs: string[] = [];
+    const prompt = 'explain these blocks please';
+    const { spawn } = successfulClaudeSpawn('{"blocks":[]}');
+    await createClaudeCodeProvider({
+      spawn,
+      homedir: () => home,
+      log: (line) => logs.push(line),
+    }).send({ prompt });
+
+    const joined = logs.join('\n');
+    expect(joined).toContain('--- prompt');
+    expect(joined).toContain(prompt);
+    expect(joined).toContain('--- stdout ---');
+    expect(joined).toContain('--- result text ---');
+    expect(joined).toContain('{"blocks":[]}');
   });
 
   it('prepends the resolved binary directory and nvm bin to PATH', async () => {

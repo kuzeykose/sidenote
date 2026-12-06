@@ -21,7 +21,7 @@ npm install
 npm run vsix
 ```
 
-In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.2.vsix`.
+In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.3.vsix`.
 
 ## Providers
 
@@ -51,6 +51,7 @@ Nothing in this list runs on its own.
 | **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. Also on the editor context menu when there is a selection. |
 | **Sidenote: Set API key** | Store or clear a provider key in SecretStorage. |
 | **Sidenote: Clear cache** | Drop cached descriptions for this workspace. Drawn labels stay until you explain again. |
+| **Sidenote: Show log** | Open the **Sidenote** Output channel (prompt sent to Claude, CLI stdout, parsed result, and which labels were drawn). |
 
 Cursor often hides or moves editor title actions (`workbench.editor.editorActionsLocation`, compact tab bar). If the sparkle is missing, use the status bar, the editor context menu, or the Command Palette.
 
@@ -135,6 +136,17 @@ If it still times out:
 3. GUI-launched Cursor/VS Code on macOS may have a short PATH. Sidenote prepends `/opt/homebrew/bin`, `/usr/local/bin`, `~/.claude/local`, `~/.npm-global/bin`, nvm’s current `bin` when found, and the directory of the resolved `claude` binary so `#!/usr/bin/env node` scripts can find Node.
 4. Raise `sidenote.timeoutSeconds` if the log shows the CLI was still working.
 5. Confirm `claude` is installed and you are signed in (`claude` in a terminal). Set `sidenote.claudeCodePath` if the binary is not on PATH.
+
+### Explain ran but there are no labels
+
+Labels are muted italic text in the **right margin after the longest line**, with a `]`-style bracket. Hover the bracket (not the identifier).
+
+If the run finished and you still see nothing:
+
+1. Command Palette → **Sidenote: Show log** (or **View → Output** and choose **Sidenote**).
+2. Check `--- prompt ---` (what was sent on stdin), `--- stdout ---` (raw Claude Code JSON envelope), and `--- result text ---` (the `result` string Sidenote parses).
+3. The result text must be JSON of the form `{ "blocks": [{ "id": "<hash from the prompt>", "label": "...", "detail": "..." }] }`. Prose, markdown fences other than a single ```json wrapper, or ids that do not match the prompt are dropped.
+4. `explain requested=… accepted=… drawn=…` at the end of the log tells you whether anything mapped. `drawn=0` means the reply did not match those ids.
 
 ## Develop
 

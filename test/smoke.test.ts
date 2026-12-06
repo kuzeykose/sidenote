@@ -102,6 +102,7 @@ describe('scaffold', () => {
       'sidenote.explainSelection',
       'sidenote.setApiKey',
       'sidenote.clearCache',
+      'sidenote.showLog',
     ]);
     expect(pkg.activationEvents).toContain('onStartupFinished');
     expect(pkg.activationEvents).not.toContain('onCommand:sidenote.spikeRender');

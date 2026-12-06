@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.3
+
+### Added
+
+- **Sidenote: Show log** opens the **Sidenote** Output channel. Every Explain now logs the prompt sent to Claude Code, the raw CLI stdout, the extracted result text, and which labels were drawn. Parse failures offer **Show log** the same way timeouts do.
+
 ## 0.0.2
 
 ### Fixed

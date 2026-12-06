@@ -233,6 +233,7 @@ describe('explainFailureNotice', () => {
     ).toEqual({
       message: 'Sidenote could not use the provider response. Nothing from that reply was cached or drawn.',
       offerSetApiKey: false,
+      offerShowLog: true,
     });
     expect(
       explainFailureNotice(new LlmError({ kind: 'cancelled', message: 'The request was cancelled.', provider: 'openai' })),

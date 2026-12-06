@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publisher": "kuzeykose",
   "private": true,
   "repository": {
@@ -20,7 +20,8 @@
     "onCommand:sidenote.explainFile",
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
-    "onCommand:sidenote.clearCache"
+    "onCommand:sidenote.clearCache",
+    "onCommand:sidenote.showLog"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -51,6 +52,11 @@
       {
         "command": "sidenote.clearCache",
         "title": "Clear cache",
+        "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.showLog",
+        "title": "Show log",
         "category": "Sidenote"
       }
     ],

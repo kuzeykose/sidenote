@@ -5,4 +5,5 @@ export const COMMANDS = {
   setApiKey: 'sidenote.setApiKey',
   clearCache: 'sidenote.clearCache',
   explainBusy: 'sidenote.explainBusy',
+  showLog: 'sidenote.showLog',
 } as const;

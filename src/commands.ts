@@ -95,6 +95,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(COPY_COMMAND, copyDescription),
     vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
     vscode.commands.registerCommand(COMMANDS.explainBusy, explainBusy),
+    vscode.commands.registerCommand(COMMANDS.showLog, () => showSidenoteLog()),
   );
 }
 
@@ -327,6 +328,7 @@ async function runExplain(
       explainedCount: rendered.explainedCount,
       stage: rendered.stage,
     };
+    logExplainOutcome(lastExplain);
     return lastExplain;
   } catch (error) {
     cancelExplain(fileKey);
@@ -372,6 +374,23 @@ function restoreAfterFailure(
     return;
   }
   clearDecorations(editor);
+}
+
+function logExplainOutcome(result: ExplainCommandResult): void {
+  appendSidenoteLog(
+    `explain requested=${result.requested.length} accepted=${result.accepted.length} cached=${result.cached.length} drawn=${result.explainedCount} decorations=${result.decorationCount} stage=${result.stage}`,
+  );
+  const labels = Object.entries(result.explanations);
+  if (labels.length === 0) {
+    appendSidenoteLog(
+      'no labels drawn — the Claude reply did not map to any block ids (see --- result text --- above)',
+    );
+    return;
+  }
+  appendSidenoteLog('--- labels ---');
+  for (const [path, explanation] of labels) {
+    appendSidenoteLog(`${path}: ${explanation.label}`);
+  }
 }
 
 function notifyExplainFailure(notice: ExplainFailureNotice): void {

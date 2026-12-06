@@ -177,6 +177,9 @@ async function sendClaudeCode(request: LlmSendRequest, deps: LlmProviderDeps): P
     throw cancelledError();
   }
 
+  appendLog(deps.log, `--- prompt (${request.prompt.length} chars) ---`);
+  appendLog(deps.log, request.prompt);
+
   const run = await spawnWithFallback({
     candidates,
     args,
@@ -192,7 +195,12 @@ async function sendClaudeCode(request: LlmSendRequest, deps: LlmProviderDeps): P
     readFileSync: deps.readFileSync,
   });
 
-  return { text: parseClaudeCodeOutput(run, request.prompt) };
+  appendLog(deps.log, '--- stdout ---');
+  appendLog(deps.log, run.stdout.length > 0 ? run.stdout : '(empty)');
+  const text = parseClaudeCodeOutput(run, request.prompt);
+  appendLog(deps.log, '--- result text ---');
+  appendLog(deps.log, text);
+  return { text };
 }
 
 async function spawnWithFallback(input: {
