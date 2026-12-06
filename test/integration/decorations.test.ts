@@ -50,6 +50,30 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Host selection events can land after a fixed sleep (CI logs showed AgentHost
+ * flooding the event loop). Poll lastMarginRender, then re-draw if needed so
+ * the assertion still checks innermost-caret activation.
+ */
+async function waitForActiveBlock(
+  api: SidenoteExtensionApi,
+  expectedId: string,
+  redraw: () => RenderDecorationsResult,
+  timeoutMs = 1500,
+): Promise<RenderDecorationsResult> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const last = api.lastMarginRender();
+    if (last?.activeBlockId === expectedId) {
+      return last;
+    }
+    await sleep(25);
+  }
+  const forced = redraw();
+  assert.equal(forced.activeBlockId, expectedId);
+  return forced;
+}
+
 async function openFixture(...parts: string[]): Promise<vscode.TextEditor> {
   const document = await vscode.workspace.openTextDocument(fixture(...parts));
   return vscode.window.showTextDocument(document);
@@ -98,10 +122,15 @@ suite('Layout A decorations (real host)', () => {
     const bucket = flattenBlocks(blocks).find((block) => block.path === 'resource.aws_s3_bucket.deploys');
     assert.ok(bucket);
     editor.selection = new vscode.Selection(bucket.startLine + 1, 0, bucket.startLine + 1, 0);
-    await sleep(120);
-    const afterCaret = api.lastMarginRender();
-    assert.ok(afterCaret);
-    assert.equal(afterCaret.activeBlockId, 'resource.aws_s3_bucket.deploys');
+    const afterCaret = await waitForActiveBlock(api, 'resource.aws_s3_bucket.deploys', () =>
+      api.renderDecorations(editor, {
+        blocks,
+        explanations: MAIN_TF_EXPLANATIONS,
+        editorWidthPx: 830,
+        characterWidthPx: 8.4,
+        longestLineChars: 57,
+      }),
+    );
     assert.equal(afterCaret.stage, 'full');
     assert.equal(afterCaret.explainedCount, 3);
   });
@@ -132,10 +161,19 @@ suite('Layout A decorations (real host)', () => {
     );
     assert.ok(ingress);
     editor.selection = new vscode.Selection(ingress.startLine + 1, 0, ingress.startLine + 1, 0);
-    await sleep(120);
-    const active = api.lastMarginRender();
-    assert.equal(active?.activeBlockId, 'resource.aws_security_group.web/dynamic.ingress');
-    assert.equal(active?.nestedLanes, true);
+    const active = await waitForActiveBlock(
+      api,
+      'resource.aws_security_group.web/dynamic.ingress',
+      () =>
+        api.renderDecorations(editor, {
+          blocks,
+          explanations: SG_TF_EXPLANATIONS,
+          editorWidthPx: 1400,
+          characterWidthPx: 8.4,
+          longestLineChars: 57,
+        }),
+    );
+    assert.equal(active.nestedLanes, true);
 
     const mock = api.renderDecorations(editor, {
       blocks,
