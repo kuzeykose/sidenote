@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "publisher": "kuzeykose",
   "private": true,
   "repository": {
@@ -16,6 +16,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onCommand:sidenote.explainFile",
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
@@ -58,12 +59,24 @@
         {
           "command": "sidenote.explainFile",
           "group": "navigation",
-          "when": "editorIsOpen && !sidenote.explaining"
+          "when": "(resourceScheme == file || resourceScheme == untitled || editorTextFocus) && !sidenote.explaining"
         },
         {
           "command": "sidenote.explainBusy",
           "group": "navigation",
-          "when": "editorIsOpen && sidenote.explaining"
+          "when": "(resourceScheme == file || resourceScheme == untitled || editorTextFocus) && sidenote.explaining"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "sidenote.explainFile",
+          "group": "sidenote@1",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "sidenote.explainSelection",
+          "group": "sidenote@2",
+          "when": "editorHasSelection"
         }
       ],
       "commandPalette": [
@@ -108,6 +121,14 @@
           "order": 4,
           "description": "Path to the Claude Code CLI binary. Default is \"claude\" (looked up on PATH). GUI-launched editors on macOS often have a minimal PATH; Sidenote also tries ~/.claude/local/claude, /opt/homebrew/bin/claude, /usr/local/bin/claude, and ~/.npm-global/bin/claude.",
           "markdownDescription": "Path to the Claude Code CLI binary. Default is `claude` (looked up on PATH). GUI-launched editors on macOS often have a minimal PATH; Sidenote also tries `~/.claude/local/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, and `~/.npm-global/bin/claude`."
+        },
+        "sidenote.timeoutSeconds": {
+          "type": "number",
+          "default": 180,
+          "minimum": 1,
+          "maximum": 600,
+          "order": 5,
+          "description": "How long Sidenote waits for a provider response before timing out, in seconds. Claude Code startup plus generation for a whole file often takes 30–90+ seconds; the default is 180."
         }
       }
     }

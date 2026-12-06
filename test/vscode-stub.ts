@@ -90,6 +90,11 @@ export enum ProgressLocation {
   Notification = 15,
 }
 
+export enum StatusBarAlignment {
+  Left = 1,
+  Right = 2,
+}
+
 export class CancellationTokenSource {
   private listeners: Array<() => unknown> = [];
   readonly token: {
@@ -129,6 +134,15 @@ export const window = {
   createOutputChannel: () => ({
     appendLine() {},
     show() {},
+    dispose() {},
+  }),
+  createStatusBarItem: () => ({
+    name: '',
+    text: '',
+    tooltip: '',
+    command: undefined as string | undefined,
+    show() {},
+    hide() {},
     dispose() {},
   }),
   showInformationMessage: async () => undefined,

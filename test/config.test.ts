@@ -7,6 +7,8 @@ import {
   CLAUDE_CODE_NO_API_KEY_MESSAGE,
   DEFAULT_CLAUDE_CODE_PATH,
   DEFAULT_PROVIDER,
+  DEFAULT_TIMEOUT_SECONDS,
+  parseTimeoutSeconds,
   deleteApiKey,
   getApiKey,
   getConfig,
@@ -85,7 +87,7 @@ describe('contributed settings', () => {
     };
   };
 
-  it('shows provider, model, compatible base URL, and Claude Code path under a Sidenote section', () => {
+  it('shows provider, model, compatible base URL, Claude Code path, and timeout under a Sidenote section', () => {
     expect(pkg.contributes.configuration.title).toBe('Sidenote');
     expect(pkg.contributes.configuration.properties['sidenote.provider']?.enum).toEqual([
       'claude-code',
@@ -100,6 +102,8 @@ describe('contributed settings', () => {
     expect(pkg.contributes.configuration.properties['sidenote.model']?.type).toBe('string');
     expect(pkg.contributes.configuration.properties['sidenote.baseUrl']?.type).toBe('string');
     expect(pkg.contributes.configuration.properties['sidenote.claudeCodePath']?.default).toBe('claude');
+    expect(pkg.contributes.configuration.properties['sidenote.timeoutSeconds']?.type).toBe('number');
+    expect(pkg.contributes.configuration.properties['sidenote.timeoutSeconds']?.default).toBe(180);
   });
 
   it('does not contribute an API key setting', () => {
@@ -131,6 +135,7 @@ describe('readSettings', () => {
       model: 'claude-sonnet-4-5',
       baseUrl: 'https://example.invalid/v1',
       claudeCodePath: DEFAULT_CLAUDE_CODE_PATH,
+      timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
     });
     expect(settings).not.toHaveProperty('apiKey');
   });
@@ -155,6 +160,16 @@ describe('readSettings', () => {
   it('defaults an empty Claude Code path to claude', () => {
     const settings = readSettings(new MemorySettings({ claudeCodePath: '  ' }));
     expect(settings.claudeCodePath).toBe('claude');
+  });
+
+  it('clamps timeoutSeconds to 1–600 and defaults missing values to 180', () => {
+    expect(parseTimeoutSeconds(undefined)).toBe(180);
+    expect(parseTimeoutSeconds('  90  ')).toBe(90);
+    expect(parseTimeoutSeconds(0)).toBe(180);
+    expect(parseTimeoutSeconds(-5)).toBe(180);
+    expect(parseTimeoutSeconds(12.4)).toBe(12);
+    expect(parseTimeoutSeconds(9999)).toBe(600);
+    expect(readSettings(new MemorySettings({ timeoutSeconds: 45 })).timeoutSeconds).toBe(45);
   });
 });
 
@@ -317,6 +332,7 @@ describe('initializeConfig', () => {
       model: 'llama3.2',
       baseUrl: 'http://localhost:11434/v1',
       claudeCodePath: 'claude',
+      timeoutSeconds: 180,
     });
     expect(await getApiKey()).toBe('local-key');
     expect(await getApiKey('openai')).toBeUndefined();

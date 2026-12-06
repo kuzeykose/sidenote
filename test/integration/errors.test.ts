@@ -26,6 +26,7 @@ type ExplainCommandResult = {
 type ExplainFailureNotice = {
   message: string;
   offerSetApiKey: boolean;
+  offerShowLog?: boolean;
 };
 
 type LlmSendRequest = { prompt: string; signal?: AbortSignal };
@@ -245,6 +246,7 @@ suite('Explain error handling (real host)', () => {
     assert.equal(provider.calls, 1);
     assert.equal(api.isExplaining(), false);
     assert.match(api.lastExplainFailure()?.message ?? '', /timed out/i);
+    assert.equal(api.lastExplainFailure()?.offerShowLog, true);
   });
 
   test('Re-explain keeps sibling labels when the provider fails', async () => {

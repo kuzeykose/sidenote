@@ -1,5 +1,8 @@
+import { tmpdir } from 'node:os';
+import { dirname } from 'node:path';
 import * as vscode from 'vscode';
 import { findBlocks, flattenBlocks, type Block } from './blocks/findBlocks';
+import { COMMANDS } from './commandIds';
 import { hashBlock } from './blocks/hash';
 import { clear, lookup, remove } from './cache/store';
 import {
@@ -24,11 +27,16 @@ import {
 } from './explain';
 import {
   SET_API_KEY_ACTION,
+  SHOW_LOG_ACTION,
   abortSignalFromCancellationToken,
   explainFailureNotice,
   isLlmError,
   type ExplainFailureNotice,
+  type LlmProviderDeps,
 } from './llm/provider';
+import { resolveClaudeCodeCwd } from './llm/claudeCode';
+import { appendSidenoteLog, showSidenoteLog } from './log';
+import { refreshSidenoteStatusBar } from './statusBar';
 import {
   clearDecorations,
   marginSessionInput,
@@ -53,13 +61,7 @@ import {
   staleBlockIds,
 } from './state';
 
-export const COMMANDS = {
-  explainFile: 'sidenote.explainFile',
-  explainSelection: 'sidenote.explainSelection',
-  setApiKey: 'sidenote.setApiKey',
-  clearCache: 'sidenote.clearCache',
-  explainBusy: 'sidenote.explainBusy',
-} as const;
+export { COMMANDS } from './commandIds';
 
 /** `when` clause for the spinning title-button. */
 export const EXPLAINING_CONTEXT = 'sidenote.explaining';
@@ -284,7 +286,7 @@ async function runExplain(
         return explainBlocks({
           blocks: selected,
           fileKey,
-          provider: resolveExplainProvider(),
+          provider: resolveExplainProvider(explainProviderDeps()),
           signal: abortSignalFromCancellationToken(merged),
         });
       },
@@ -373,15 +375,43 @@ function restoreAfterFailure(
 
 function notifyExplainFailure(notice: ExplainFailureNotice): void {
   lastFailure = notice;
+  const actions: string[] = [];
   if (notice.offerSetApiKey) {
-    void vscode.window.showWarningMessage(notice.message, SET_API_KEY_ACTION).then((choice) => {
-      if (choice === SET_API_KEY_ACTION && extensionContext) {
-        void setApiKey(extensionContext);
-      }
-    });
+    actions.push(SET_API_KEY_ACTION);
+  }
+  if (notice.offerShowLog) {
+    actions.push(SHOW_LOG_ACTION);
+  }
+  if (actions.length === 0) {
+    void vscode.window.showWarningMessage(notice.message);
     return;
   }
-  void vscode.window.showWarningMessage(notice.message);
+  void vscode.window.showWarningMessage(notice.message, ...actions).then((choice) => {
+    if (choice === SET_API_KEY_ACTION && extensionContext) {
+      void setApiKey(extensionContext);
+    }
+    if (choice === SHOW_LOG_ACTION) {
+      showSidenoteLog();
+    }
+  });
+}
+
+function explainProviderDeps(): LlmProviderDeps {
+  return {
+    cwd: workspaceCwd(),
+    log: appendSidenoteLog,
+  };
+}
+
+function workspaceCwd(): string {
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  const fileDirectory = uri?.scheme === 'file' ? dirname(uri.fsPath) : undefined;
+  return resolveClaudeCodeCwd({
+    workspaceFolder: folder,
+    fileDirectory,
+    tmpdir: tmpdir(),
+  });
 }
 
 function sessionsInput(fileKey: string): RenderDecorationsInput | undefined {
@@ -501,6 +531,7 @@ function isFileVisible(uri: string): boolean {
 
 async function setExplainingContext(value: boolean): Promise<void> {
   await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
+  refreshSidenoteStatusBar();
 }
 
 function fileNameOf(document: vscode.TextDocument): string {

@@ -22,6 +22,9 @@ export const JSON_OUTPUT_INSTRUCTION =
 
 export const DEFAULT_LLM_TIMEOUT_MS = 60_000;
 
+/** Claude Code needs a longer default: CLI startup plus whole-file generation is often 30–90s+. */
+export const DEFAULT_CLAUDE_CODE_TIMEOUT_MS = 180_000;
+
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export type SpawnFn = (
@@ -30,11 +33,20 @@ export type SpawnFn = (
   options?: SpawnOptions,
 ) => ChildProcess;
 
+export type PathExistsFn = (path: string) => boolean;
+
+export type ReadFileFn = (path: string) => string | undefined;
+
 export type LlmProviderDeps = {
   fetch?: FetchLike;
   timeoutMs?: number;
   spawn?: SpawnFn;
   homedir?: () => string;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  log?: (line: string) => void;
+  existsSync?: PathExistsFn;
+  readFileSync?: ReadFileFn;
 };
 
 export type LlmSendRequest = {
@@ -110,9 +122,12 @@ export function isLlmError(error: unknown): error is LlmError {
 
 export const SET_API_KEY_ACTION = 'Set API key';
 
+export const SHOW_LOG_ACTION = 'Show log';
+
 export type ExplainFailureNotice = {
   message: string;
   offerSetApiKey: boolean;
+  offerShowLog?: boolean;
 };
 
 /**
@@ -147,9 +162,14 @@ export function explainFailureNotice(error: unknown): ExplainFailureNotice | und
       };
     }
     if (error.kind === 'timeout') {
+      const extra = error.message.replace(/^The request timed out\.?\s*/i, '').trim();
       return {
-        message: `Sidenote timed out waiting for ${PROVIDER_LABELS[error.provider]}.`,
+        message:
+          extra.length > 0
+            ? `Sidenote timed out waiting for ${PROVIDER_LABELS[error.provider]}. ${extra}`
+            : `Sidenote timed out waiting for ${PROVIDER_LABELS[error.provider]}.`,
         offerSetApiKey: false,
+        offerShowLog: true,
       };
     }
     if (error.kind === 'config') {
@@ -226,8 +246,19 @@ export function resolveFetch(deps: LlmProviderDeps): FetchLike {
   return deps.fetch ?? fetch;
 }
 
-export function resolveTimeoutMs(deps: LlmProviderDeps): number {
-  return deps.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
+export function resolveTimeoutMs(deps: LlmProviderDeps, fallbackMs = DEFAULT_LLM_TIMEOUT_MS): number {
+  if (deps.timeoutMs !== undefined) {
+    return deps.timeoutMs;
+  }
+  try {
+    const seconds = getConfig().timeoutSeconds;
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.round(seconds * 1000);
+    }
+  } catch {
+    /* configuration not initialized (unit tests that inject timeoutMs skip this) */
+  }
+  return fallbackMs;
 }
 
 export async function postJson(input: {

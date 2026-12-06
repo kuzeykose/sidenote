@@ -21,6 +21,7 @@ import { setTestProvider } from '../src/explain';
 import {
   LlmError,
   SET_API_KEY_ACTION,
+  SHOW_LOG_ACTION,
   explainFailureNotice,
   type LlmProvider,
 } from '../src/llm/provider';
@@ -244,6 +245,20 @@ describe('explainFailureNotice', () => {
     ).toEqual({
       message: 'Sidenote timed out waiting for Anthropic.',
       offerSetApiKey: false,
+      offerShowLog: true,
+    });
+    expect(
+      explainFailureNotice(
+        new LlmError({
+          kind: 'timeout',
+          message: 'The request timed out. still loading MCP',
+          provider: 'claude-code',
+        }),
+      ),
+    ).toEqual({
+      message: 'Sidenote timed out waiting for Claude Code. still loading MCP',
+      offerSetApiKey: false,
+      offerShowLog: true,
     });
     expect(
       explainFailureNotice(
@@ -392,6 +407,8 @@ describe('Explain command failures', () => {
     await explainFile();
     expect(timeout.calls).toBe(1);
     expect(lastExplainFailure()?.message).toBe('Sidenote timed out waiting for OpenAI.');
+    expect(lastExplainFailure()?.offerShowLog).toBe(true);
+    expect(warnings.at(-1)?.items).toEqual([SHOW_LOG_ACTION]);
     expect(isExplaining()).toBe(false);
 
     const http = throwingProvider(

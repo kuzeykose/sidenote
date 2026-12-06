@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import * as vscode from 'vscode';
 
 type SidenoteExtensionApi = {
-  getConfig: () => { provider: string; model: string; baseUrl: string };
+  getConfig: () => { provider: string; model: string; baseUrl: string; timeoutSeconds: number };
   getApiKey: (provider?: string) => Promise<string | undefined>;
   writeApiKey: (provider: string, apiKey: string) => Promise<void>;
   deleteApiKey: (provider: string) => Promise<void>;
@@ -54,6 +54,7 @@ suite('Sidenote settings and SecretStorage', () => {
     assert.ok(pkg.contributes.configuration.properties['sidenote.model']);
     assert.ok(pkg.contributes.configuration.properties['sidenote.baseUrl']);
     assert.ok(pkg.contributes.configuration.properties['sidenote.claudeCodePath']);
+    assert.ok(pkg.contributes.configuration.properties['sidenote.timeoutSeconds']);
     assert.equal(pkg.contributes.configuration.properties['sidenote.apiKey'], undefined);
 
     const config = vscode.workspace.getConfiguration('sidenote');
@@ -61,6 +62,7 @@ suite('Sidenote settings and SecretStorage', () => {
     assert.equal(config.get('model'), '');
     assert.equal(config.get('baseUrl'), '');
     assert.equal(config.get('claudeCodePath'), 'claude');
+    assert.equal(config.get('timeoutSeconds'), 180);
     assert.equal(config.get('apiKey'), undefined);
   });
 

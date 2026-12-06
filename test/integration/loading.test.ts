@@ -35,6 +35,7 @@ type SidenoteExtensionApi = {
   isExplaining: (uri?: string) => boolean;
   loadingMessage: () => string | undefined;
   getFileState: (uri: string) => Map<string, 'loading' | 'fresh' | 'stale'>;
+  statusBar: () => { visible: boolean; text: string } | undefined;
 };
 
 type DelayedProvider = LlmProvider & {
@@ -158,6 +159,7 @@ suite('Loading state (real host)', () => {
         commands: Array<{ command: string; icon?: string }>;
         menus: {
           'editor/title': Array<{ command: string; when?: string }>;
+          'editor/context': Array<{ command: string; when?: string }>;
           commandPalette: Array<{ command: string; when?: string }>;
         };
       };
@@ -166,12 +168,23 @@ suite('Loading state (real host)', () => {
     assert.equal(busy?.icon, '$(loading~spin)');
     assert.ok(
       pkg.contributes.menus['editor/title'].some(
-        (item) => item.command === 'sidenote.explainFile' && item.when?.includes('!sidenote.explaining'),
+        (item) =>
+          item.command === 'sidenote.explainFile' &&
+          item.when?.includes('!sidenote.explaining') &&
+          item.when.includes('resourceScheme == file'),
       ),
     );
     assert.ok(
       pkg.contributes.menus['editor/title'].some(
-        (item) => item.command === 'sidenote.explainBusy' && item.when?.includes('sidenote.explaining'),
+        (item) =>
+          item.command === 'sidenote.explainBusy' &&
+          item.when?.includes('sidenote.explaining') &&
+          item.when.includes('resourceScheme == file'),
+      ),
+    );
+    assert.ok(
+      pkg.contributes.menus['editor/context']?.some(
+        (item) => item.command === 'sidenote.explainFile' && item.when === 'editorTextFocus',
       ),
     );
     assert.ok(
@@ -198,6 +211,7 @@ suite('Loading state (real host)', () => {
     assert.deepEqual(loading?.hovers, {});
     assert.equal(api.isExplaining(), true);
     assert.equal(api.loadingMessage(), 'Explaining main.tf…');
+    assert.match(api.statusBar()?.text ?? '', /Explaining/);
     const uri = editor.document.uri.toString();
     assert.equal(api.getFileState(uri).get('resource.aws_s3_bucket.deploys'), 'loading');
     assert.equal(provider.calls, 1);

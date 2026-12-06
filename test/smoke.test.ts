@@ -38,6 +38,9 @@ const architectureFiles = [
   'src/render/hover.ts',
   'src/state.ts',
   'src/config.ts',
+  'src/statusBar.ts',
+  'src/log.ts',
+  'src/commandIds.ts',
   'package.json',
   'tsconfig.json',
   'esbuild.mjs',
@@ -100,6 +103,7 @@ describe('scaffold', () => {
       'sidenote.setApiKey',
       'sidenote.clearCache',
     ]);
+    expect(pkg.activationEvents).toContain('onStartupFinished');
     expect(pkg.activationEvents).not.toContain('onCommand:sidenote.spikeRender');
     expect(pkg.activationEvents).not.toContain('onCommand:sidenote.previewMargin');
     expect(

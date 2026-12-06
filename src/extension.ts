@@ -3,6 +3,8 @@ import { findBlocks } from './blocks/findBlocks';
 import { hashBlock } from './blocks/hash';
 import { clear, initializeCache, lookup, write } from './cache/store';
 import { lastExplainCommand, lastExplainFailure, registerCommands } from './commands';
+import { registerOutputChannel } from './log';
+import { registerStatusBar, sidenoteStatusBarSnapshot } from './statusBar';
 import {
   CONFIG_SECTION,
   deleteApiKey,
@@ -73,6 +75,7 @@ export type SidenoteExtensionApi = {
   isExplaining: typeof isExplaining;
   loadingMessage: typeof loadingMessage;
   getFileState: typeof getFileState;
+  statusBar: typeof sidenoteStatusBarSnapshot;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -81,7 +84,9 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     secrets: context.secrets,
   });
   initializeCache(context.workspaceState);
+  registerOutputChannel(context);
   registerCommands(context);
+  registerStatusBar(context);
   registerRenderer(context);
 
   return {
@@ -101,6 +106,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     isExplaining,
     loadingMessage,
     getFileState,
+    statusBar: sidenoteStatusBarSnapshot,
   };
 }
 
