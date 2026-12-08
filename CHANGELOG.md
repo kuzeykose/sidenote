@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.14
+
+### Added
+
+- **`sidenote.labelWidth` setting.** Width of the margin descriptions in pixels, default 320 (was effectively 200). Sidenote cannot measure the editor width and assumed a narrow pane, so descriptions wrapped after about 30 characters even on wide screens. Changing the setting redraws open sidenotes.
+
+### Fixed
+
+- **Labels running into each other.** Labels of nested blocks sat on adjacent lines and read as one paragraph. A label now leaves a blank line above and below when its block has room, even if that costs it one wrapped line.
+- **Nested brackets ending on the same line.** When there was no room for wide nested columns (always, since the editor width cannot be measured), a function and every block inside it shared one vertical bar, so you could not tell which bracket was which. Each nesting level now gets its own bar 10px further right, innermost closest to the code, and labels sit in one column after the outermost bar. A label also stays off the lines of blocks nested inside it when its block has room, so it is not read as the inner block's.
+- **Labels spilling out of their box with small editor fonts.** Labels are drawn at 12px, but wrapping assumed narrower text when the editor font was below 14px. Wrapping now never assumes glyphs narrower than the 12px label font.
+
 ## 0.0.13
 
 - Simpler install steps and better search tags on the listing page. No code changes.

@@ -17,8 +17,11 @@
  * Nested Full needs gap + inner lane(s) + outer label (36+200+236px for
  * two lanes) and does not fit the 830px mock (~251px space). Decision
  * (Kuzey, Dec 4): when nested Full does not fit, fall back to Truncate
- * (a single shared lane) instead of drawing every Full lane past the pane.
- * Bracket-only still uses compact 8px nested lanes.
+ * instead of drawing every Full lane past the pane. Since Dec 8 nested
+ * Truncate keeps compact 10px lanes (innermost closest to the code) and
+ * puts every label in one column after the outermost bar; one shared lane
+ * ended every nested bracket on the same x, so a function's bracket could
+ * not be told from its inner blocks'. Bracket-only keeps 8px lanes.
  *
  * `labelMaxLines` is the stage's nominal line count (loading skeletons).
  * Since Dec 7 margin.ts wraps every label over up to 3 of its block's own
@@ -45,6 +48,7 @@ export const LAYOUT = {
   armInsetPx: 10,
   washClipPastLinePx: 20,
   bracketOnlyLaneStridePx: 8,
+  truncateLaneStridePx: 10,
   mockFullEditorWidthPx: 830,
   mockTruncateEditorWidthPx: 760,
   mockBracketOnlyEditorWidthPx: 626,
@@ -88,6 +92,13 @@ export interface LayoutInput {
    * editor pixel width cannot be measured; the product path must not.
    */
   stageOverride?: LayoutStage;
+  /**
+   * Label width in px from the `sidenote.labelWidth` setting. Replaces the
+   * stage's computed width (Full lanes are spaced to fit it). The pane width
+   * cannot be measured, so the computed width is sized for a narrow 830px
+   * pane and leaves wide screens mostly empty.
+   */
+  labelWidthPx?: number;
 }
 
 export interface LaidOutBlock {
@@ -115,9 +126,8 @@ export interface LayoutResult {
   washClipPx: number;
   maxDepth: number;
   /**
-   * True when nested brackets occupy offset columns (Full nested lanes, or
-   * compact Bracket-only lanes). False when nested Full did not fit and
-   * Truncate collapsed every block onto one lane.
+   * True when nested brackets occupy offset columns: Full nested lanes, or
+   * compact Truncate / Bracket-only lanes. False for unnested files.
    */
   nestedLanes: boolean;
   /** Space nested Full would need: gap + 200px × maxDepth + 236px outer. */
@@ -226,17 +236,28 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     stage = 'truncate';
   }
 
-  const nestedLanes = nested && (stage === 'full' || stage === 'bracket-only');
+  const nestedLanes = nested;
 
   const gapPx =
     stage === 'bracket-only'
       ? bracketOnlyGap(spacePx, longestLinePx, input.editorWidthPx, gutterPx, rightPadPx)
       : LAYOUT.fullGapPx;
 
-  const unnestedLabelWidthPx = labelWidthFor(stage, spacePx, gapPx);
+  // Truncate lanes are compact, and all labels share one column after the
+  // outermost bar. Label width is unchanged; the column just moves right.
+  const compactLanesPx = stage === 'truncate' && nestedLanes ? maxDepth * LAYOUT.truncateLaneStridePx : 0;
+  const fixedLabelPx =
+    input.labelWidthPx !== undefined && input.labelWidthPx > 0 ? input.labelWidthPx : undefined;
+  const unnestedLabelWidthPx = fixedLabelPx ?? labelWidthFor(stage, spacePx, gapPx);
   const laneStridePx = nestedLanes
-    ? laneStrideFor(stage, true, unnestedLabelWidthPx)
+    ? stage === 'full' && fixedLabelPx !== undefined
+      ? fixedLabelPx
+      : laneStrideFor(stage, true, unnestedLabelWidthPx)
     : unnestedLabelWidthPx + LAYOUT.labelInsetPx;
+  const sharedLabelXPx =
+    stage === 'truncate'
+      ? longestLinePx + gapPx + compactLanesPx + LAYOUT.labelInsetPx
+      : undefined;
 
   const labelMaxLines: 0 | 1 | 2 =
     stage === 'full' ? 2 : stage === 'truncate' ? 1 : 0;
@@ -247,11 +268,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     const labelWidthPx =
       stage === 'bracket-only'
         ? 0
-        : nestedLanes
-          ? lane === 0
-            ? LAYOUT.innerLabelWidthPx
-            : LAYOUT.outerLabelWidthPx
-          : unnestedLabelWidthPx;
+        : fixedLabelPx !== undefined
+          ? fixedLabelPx
+          : nestedLanes && stage === 'full'
+            ? lane === 0
+              ? LAYOUT.innerLabelWidthPx
+              : LAYOUT.outerLabelWidthPx
+            : unnestedLabelWidthPx;
 
     return {
       id: block.id,
@@ -260,7 +283,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
       depth: block.depth,
       lane,
       barXPx,
-      labelXPx: barXPx + LAYOUT.labelInsetPx,
+      labelXPx: sharedLabelXPx ?? barXPx + LAYOUT.labelInsetPx,
       labelWidthPx,
       armStartFirstPx:
         lineChars(input.lineCharCounts, block.startLine) * characterWidthPx + LAYOUT.armInsetPx,
@@ -302,6 +325,9 @@ function laneStrideFor(
   }
   if (stage === 'bracket-only') {
     return LAYOUT.bracketOnlyLaneStridePx;
+  }
+  if (stage === 'truncate') {
+    return LAYOUT.truncateLaneStridePx;
   }
   return LAYOUT.innerLabelWidthPx;
 }

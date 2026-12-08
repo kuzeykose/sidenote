@@ -18,13 +18,13 @@ import {
   layoutMargin,
   type MarginBlock,
 } from '../src/render/margin';
-import { wrapLabel } from '../src/render/labels';
+import { labelCharWidthPx, wrapLabel } from '../src/render/labels';
 
 function expectNoSharedLabelLines(blocks: readonly MarginBlock[]): void {
   const seen = new Map<string, string>();
   for (const block of blocks) {
     for (let index = 0; index < block.labelLines.length; index += 1) {
-      const key = `${block.lane}:${block.labelStartLine + index}`;
+      const key = `${Math.round(block.labelXPx)}:${block.labelStartLine + index}`;
       expect(seen.get(key), `${block.id} and ${seen.get(key)} share ${key}`).toBeUndefined();
       seen.set(key, block.id);
     }
@@ -37,8 +37,17 @@ describe('labelSlot', () => {
   });
 
   it('moves to the nearest free run when the middle is taken', () => {
-    // Lines 13–14 are two from the ideal start (11); 8–9 would be three.
-    expect(labelSlot(0, 22, 11, 2, new Set([10, 11, 12]))).toEqual({ start: 13, count: 2 });
+    // 13–14 would touch the label on 12, so it leaves a blank line: 14–15.
+    expect(labelSlot(0, 22, 11, 2, new Set([10, 11, 12]))).toEqual({ start: 14, count: 2 });
+  });
+
+  it('leaves a blank line between two labels when the block has room', () => {
+    // A nested child's label sits on 43–44; the parent goes above with a gap.
+    expect(labelSlot(36, 50, 43, 2, new Set([43, 44]))).toEqual({ start: 40, count: 2 });
+  });
+
+  it('touches another label only when there is no other room', () => {
+    expect(labelSlot(4, 6, 4, 2, new Set([6]))).toEqual({ start: 4, count: 2 });
   });
 
   it('uses fewer lines when the block is short or crowded, and none when full', () => {
@@ -224,7 +233,7 @@ describe('layoutMargin — sg.tf nested', () => {
     expect(layout.blocks.every((block) => block.labelLines.length >= 1)).toBe(true);
   });
 
-  it('falls back to Truncate one-lane on the 830px mock', async () => {
+  it('falls back to Truncate with compact lanes on the 830px mock', async () => {
     const { blocks, lineChars } = await terraformBlocks('sg.tf');
     const layout = layoutMargin({
       editorWidthPx: 830,
@@ -235,15 +244,19 @@ describe('layoutMargin — sg.tf nested', () => {
       explanations: SG_TF_EXPLANATIONS,
     });
     expect(layout.stage).toBe('truncate');
-    expect(layout.nestedLanes).toBe(false);
+    expect(layout.nestedLanes).toBe(true);
     expect(layout.labelMaxLines).toBe(1);
     expect(layout.blocks).toHaveLength(4);
-    expect(layout.blocks.every((block) => block.lane === 0)).toBe(true);
+    const inner = layout.blocks.find((block) => block.depth === 1)!;
+    const outer = layout.blocks.find((block) => block.depth === 0)!;
+    expect(outer.barXPx - inner.barXPx).toBe(LAYOUT.truncateLaneStridePx);
+    expect(new Set(layout.blocks.map((block) => block.labelXPx)).size).toBe(1);
+    expect(inner.labelXPx).toBe(outer.barXPx + LAYOUT.labelInsetPx);
     expect(layout.blocks.every((block) => block.labelLines.length >= 1)).toBe(true);
     expectNoSharedLabelLines(layout.blocks);
   });
 
-  it('never draws a nested label on its parent’s label line in one lane', () => {
+  it('never draws a nested label on its parent’s label line in the shared column', () => {
     // parseDescription (lines 0–22) and its `const label =` (9–14): both
     // middles land on line 11, which drew the two labels over each other.
     const layout = layoutMargin({
@@ -266,11 +279,46 @@ describe('layoutMargin — sg.tf nested', () => {
       },
     });
     expect(layout.stage).toBe('truncate');
-    expect(layout.nestedLanes).toBe(false);
+    expect(layout.nestedLanes).toBe(true);
     expectNoSharedLabelLines(layout.blocks);
     for (const block of layout.blocks) {
       expect(block.labelLines.join(' ')).toBe(block.description);
     }
+    // The parent's label stays off the child's lines (9–14), so it is not
+    // read as the child's.
+    const parse = layout.blocks.find((block) => block.id === 'parse')!;
+    const end = parse.labelStartLine + parse.labelLines.length - 1;
+    expect(end < 9 || parse.labelStartLine > 14).toBe(true);
+  });
+
+  it('ends each nested bracket on its own x, innermost closest to the code', () => {
+    const layout = layoutMargin({
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+      longestLineChars: LAYOUT.mockLongestLineChars,
+      lineCharCounts: [],
+      blocks: [
+        {
+          id: 'component',
+          startLine: 0,
+          endLine: 40,
+          depth: 0,
+          children: [
+            {
+              id: 'handler',
+              startLine: 6,
+              endLine: 20,
+              depth: 1,
+              children: [{ id: 'onKeyDown', startLine: 12, endLine: 14, depth: 2 }],
+            },
+          ],
+        },
+      ],
+      explanations: { component: 'Slide-over.', handler: 'Wires Escape.', onKeyDown: 'Closes on Escape.' },
+    });
+    const bar = (id: string) => layout.blocks.find((block) => block.id === id)!.barXPx;
+    expect(bar('handler') - bar('onKeyDown')).toBe(LAYOUT.truncateLaneStridePx);
+    expect(bar('component') - bar('handler')).toBe(LAYOUT.truncateLaneStridePx);
   });
 
   it('omits unexplained nested children without leaving an empty outer lane', async () => {
@@ -334,5 +382,12 @@ describe('active SVG treatment', () => {
     expect(svg).toContain(COLORS.labelActive);
     expect(svg).toContain('font-style="italic"');
     expect(svg).toContain(COLORS.bracketInactive);
+  });
+});
+
+describe('labelCharWidthPx', () => {
+  it('never assumes label glyphs narrower than the 12px font they are drawn in', () => {
+    expect(labelCharWidthPx(CH * (12 / 14))).toBe(6.2);
+    expect(labelCharWidthPx(CH * (18 / 14))).toBeGreaterThan(6.2);
   });
 });

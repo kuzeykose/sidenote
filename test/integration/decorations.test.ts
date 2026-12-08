@@ -135,7 +135,7 @@ suite('Layout A decorations (real host)', () => {
     assert.equal(afterCaret.explainedCount, 3);
   });
 
-  test('sg.tf: nested Full lanes when wide; Truncate one-lane at 830px mock', async () => {
+  test('sg.tf: nested Full lanes when wide; compact Truncate lanes at 830px mock', async () => {
     const editor = await openFixture('terraform', 'sg.tf');
     const blocks = await blocksFor(editor);
     assert.deepEqual(
@@ -183,7 +183,7 @@ suite('Layout A decorations (real host)', () => {
       longestLineChars: 57,
     });
     assert.equal(mock.stage, 'truncate');
-    assert.equal(mock.nestedLanes, false);
+    assert.equal(mock.nestedLanes, true);
     assert.equal(mock.labelMaxLines, 1);
     assert.equal(mock.explainedCount, 4);
     assert.ok(mock.nestedFullNeedPx > mock.spacePx);
@@ -196,7 +196,7 @@ suite('Layout A decorations (real host)', () => {
       longestLineChars: 57,
     });
     assert.equal(truncated.stage, 'truncate');
-    assert.equal(truncated.nestedLanes, false);
+    assert.equal(truncated.nestedLanes, true);
     assert.equal(truncated.labelMaxLines, 1);
 
     const brackets = api.renderDecorations(editor, {

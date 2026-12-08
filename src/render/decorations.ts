@@ -19,7 +19,7 @@ import {
   REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
-import { LAYOUT, assumedEditorWidthPx, type LayoutStage } from './layout';
+import { assumedEditorWidthPx, type LayoutStage } from './layout';
 import {
   editorLineHeightPx,
   estimatedCharWidthPx,
@@ -35,6 +35,7 @@ import {
   type RenderBlock,
 } from './margin';
 import type { SpikeLayoutResult } from './spikeLayout';
+import { CONFIG_SECTION, DEFAULT_LABEL_WIDTH_PX, parseLabelWidthPx } from '../config';
 import { locateSpikeBlocks, type LocatedSpikeBlock } from './spikeFixture';
 
 export interface RenderDecorationsInput {
@@ -67,6 +68,8 @@ export interface RenderDecorationsInput {
    * dim independently; siblings stay fresh. Typing never calls a provider.
    */
   staleBlockIds?: readonly string[];
+  /** Label width in px. Defaults to the `sidenote.labelWidth` setting. */
+  labelWidthPx?: number;
 }
 
 export interface RenderDecorationsResult {
@@ -158,7 +161,8 @@ export function registerRenderer(context: vscode.ExtensionContext): void {
         !event.affectsConfiguration('editor.fontSize') &&
         !event.affectsConfiguration('editor.fontFamily') &&
         !event.affectsConfiguration('editor.lineHeight') &&
-        !event.affectsConfiguration('editor.tabSize')
+        !event.affectsConfiguration('editor.tabSize') &&
+        !event.affectsConfiguration(`${CONFIG_SECTION}.labelWidth`)
       ) {
         return;
       }
@@ -341,6 +345,7 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
     longestLineChars,
     gutterPx: input.gutterPx,
     rightPadPx: input.rightPadPx,
+    labelWidthPx: input.labelWidthPx ?? configuredLabelWidthPx(),
     lineCharCounts: lineChars,
     blocks: input.blocks,
     explanations: asExplanationMap(input.explanations),
@@ -679,6 +684,12 @@ function editorMetrics(
     characterWidthPx: estimatedCharWidthPx(fontSize),
     lineChars: charsFor(editor.document, tabSize),
   };
+}
+
+function configuredLabelWidthPx(): number {
+  return parseLabelWidthPx(
+    vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('labelWidth', DEFAULT_LABEL_WIDTH_PX),
+  );
 }
 
 function numericTabSize(editor: vscode.TextEditor): number {

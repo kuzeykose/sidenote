@@ -26,6 +26,8 @@ export interface LabelledLayout {
 export type BracketRole = 'single' | 'first' | 'middle' | 'last';
 
 export interface LineLabelDraw {
+  /** Block the label describes (labels may share a column with others'). */
+  id: string;
   text: string;
   /** Offset from this line's estimated text end (Unicode fallback). */
   x: number;
@@ -230,7 +232,7 @@ export function buildLineSvg(model: LineDrawModel, activeBlockId?: string): stri
     for (const original of model.labels) {
       const label = { ...original, x: local(original.xAbsPx) };
       const fill =
-        !label.stale && labelBelongsTo(model, original, activeBlockId)
+        !label.stale && activeBlockId !== undefined && original.id === activeBlockId
           ? COLORS.labelActive
           : COLORS.labelInactive;
       const y = Math.round(model.height * 0.72);
@@ -335,6 +337,7 @@ function labelsFor(
   const stale = (block.visual ?? visual) === 'stale';
   return [
     {
+      id: block.id,
       text: block.labelLines[index] ?? '',
       x: Math.max(0, block.labelXPx - lineEndPx),
       xAbsPx: block.labelXPx,
@@ -501,17 +504,4 @@ function innermostCoveringId(
     }
   }
   return best?.id;
-}
-
-function labelBelongsTo(
-  model: LineDrawModel,
-  label: LineLabelDraw,
-  activeBlockId: string | undefined,
-): boolean {
-  if (!activeBlockId) {
-    return false;
-  }
-  return model.segments.some(
-    (segment) => segment.id === activeBlockId && Math.abs(segment.barX + LAYOUT.labelInsetPx - label.x) < 1,
-  );
 }
