@@ -6,20 +6,12 @@ It only explains when you ask. Opening a file, typing, moving the caret, hoverin
 
 ## Install
 
-In VS Code or Cursor, open **Extensions**, search for **Sidenote** (publisher `kuzeykose`), and install it. VS Code installs from the Visual Studio Marketplace; Cursor and other VS Code forks install from Open VSX.
+Open **Extensions** in VS Code or Cursor, search for **Sidenote – AI Code Descriptions**, and click **Install**. You can also get it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kuzeykose.sidenote) or [Open VSX](https://open-vsx.org/extension/kuzeykose/sidenote).
 
-Then open a file and click the Sidenote button at the top right of the editor, or run **Sidenote: Add sidenotes to this file** from the Command Palette. The default provider is Claude Code, so you need the `claude` CLI signed in (see Providers); to use another model, open the Sidenote sidebar and click **Settings**.
+Then:
 
-**From a `.vsix`**
-
-```bash
-npm install
-npm run vsix
-```
-
-In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-<version>.vsix`.
-
-To run it from source, see Develop.
+1. Set up a model. The default is Claude Code, so install the `claude` CLI and sign in. For another model, open the Sidenote sidebar and click **Settings**.
+2. Open a file and click the Sidenote button at the top right of the editor, or run **Sidenote: Add sidenotes to this file**.
 
 ## Providers
 
@@ -180,6 +172,8 @@ npm run vsix
 `npm test` is Vitest (unit). `npm run test:integration` launches a real VS Code via `@vscode/test-electron`. On Linux use `xvfb-run -a npm run test:integration`.
 
 Press **F5** after `npm install` to try Add sidenotes to this file on `fixtures/terraform/main.tf`.
+
+To install your own build, run `npm run vsix`, then choose **Extensions: Install from VSIX…** in the editor and pick the generated file.
 
 ## Docs
 
