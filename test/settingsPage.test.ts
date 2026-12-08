@@ -14,6 +14,7 @@ const defaults: SidenoteSettings = {
   baseUrl: '',
   claudeCodePath: 'claude',
   timeoutSeconds: 180,
+  maxNestingDepth: 0,
 };
 
 function state(settings: Partial<SidenoteSettings> = {}, keys: ProviderId[] = []) {
@@ -81,6 +82,7 @@ describe('settings page messages', () => {
       baseUrl: '',
       claudeCodePath: 'claude',
       timeoutSeconds: 600,
+      maxNestingDepth: 0,
     });
     expect(parseSettingsPageMessage({ type: 'storeKey', provider: 'grok', key: '  xai-key ' })).toEqual({
       type: 'storeKey',
@@ -115,10 +117,12 @@ describe('saving settings', () => {
         baseUrl: '',
         claudeCodePath: 'claude',
         timeoutSeconds: 180,
+        maxNestingDepth: 2,
       }),
     ).toEqual([
       { key: 'provider', value: 'gemini' },
       { key: 'model', value: 'gemini-3.8-flash' },
+      { key: 'maxNestingDepth', value: 2 },
     ]);
     expect(settingsUpdates(defaults, { type: 'save', ...defaults })).toEqual([]);
   });

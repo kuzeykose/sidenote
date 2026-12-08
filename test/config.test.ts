@@ -10,6 +10,7 @@ import {
   DEFAULT_TIMEOUT_SECONDS,
   parseTimeoutSeconds,
   parseLabelWidthPx,
+  parseMaxNestingDepth,
   DEFAULT_LABEL_WIDTH_PX,
   deleteApiKey,
   getApiKey,
@@ -144,6 +145,7 @@ describe('readSettings', () => {
       baseUrl: 'https://example.invalid/v1',
       claudeCodePath: DEFAULT_CLAUDE_CODE_PATH,
       timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+      maxNestingDepth: 0,
     });
     expect(settings).not.toHaveProperty('apiKey');
   });
@@ -343,6 +345,7 @@ describe('initializeConfig', () => {
       baseUrl: 'http://localhost:11434/v1',
       claudeCodePath: 'claude',
       timeoutSeconds: 180,
+      maxNestingDepth: 0,
     });
     expect(await getApiKey()).toBe('local-key');
     expect(await getApiKey('openai')).toBeUndefined();
@@ -381,5 +384,27 @@ describe('parseLabelWidthPx', () => {
     const manifest = JSON.parse(readFileSync(join(fileURLToPath(new URL('..', import.meta.url)), 'package.json'), 'utf8'));
     const setting = manifest.contributes.configuration.properties['sidenote.labelWidth'];
     expect(setting).toMatchObject({ type: 'number', default: 320, minimum: 120, maximum: 800 });
+  });
+});
+
+describe('parseMaxNestingDepth', () => {
+  it('defaults to 0 (no limit) and clamps to 0–10', () => {
+    expect(parseMaxNestingDepth(undefined)).toBe(0);
+    expect(parseMaxNestingDepth('deep')).toBe(0);
+    expect(parseMaxNestingDepth(2)).toBe(2);
+    expect(parseMaxNestingDepth('3')).toBe(3);
+    expect(parseMaxNestingDepth(1.6)).toBe(2);
+    expect(parseMaxNestingDepth(-4)).toBe(0);
+    expect(parseMaxNestingDepth(99)).toBe(10);
+  });
+
+  it('is read by readSettings', () => {
+    expect(readSettings(new MemorySettings({ maxNestingDepth: 2 })).maxNestingDepth).toBe(2);
+  });
+
+  it('matches the default and limits in package.json', () => {
+    const manifest = JSON.parse(readFileSync(join(fileURLToPath(new URL('..', import.meta.url)), 'package.json'), 'utf8'));
+    const setting = manifest.contributes.configuration.properties['sidenote.maxNestingDepth'];
+    expect(setting).toMatchObject({ type: 'number', default: 0, minimum: 0, maximum: 10 });
   });
 });
