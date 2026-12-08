@@ -6,6 +6,7 @@
 
 - **Brackets far from the code in files with one long line.** The bar column was set by the longest line in the whole file, so a single long line (a JSX `className`, a URL) pushed every bracket far right, stretched every arm across the editor, and put labels past the right edge on wide screens. Bars now sit after the longest first or last line of the explained blocks. A longer line inside a block breaks the bracket for that line instead, and gets no label.
 - **Labels running into each other.** Labels of nested blocks sat on adjacent lines and read as one paragraph. A label now leaves a blank line above and below when its block has room, even if that costs it one wrapped line.
+- **Nested brackets ending on the same line.** When there was no room for wide nested columns (always, since the editor width cannot be measured), a function and every block inside it shared one vertical bar, so you could not tell which bracket was which. Each nesting level now gets its own bar 10px further right, innermost closest to the code, and labels sit in one column after the outermost bar. A label also stays off the lines of blocks nested inside it when its block has room, so it is not read as the inner block's.
 - **Labels spilling out of their box with small editor fonts.** Labels are drawn at 12px, but wrapping assumed narrower text when the editor font was below 14px. Wrapping now never assumes glyphs narrower than the 12px label font.
 
 ## 0.0.13

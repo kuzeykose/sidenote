@@ -24,7 +24,7 @@ function expectNoSharedLabelLines(blocks: readonly MarginBlock[]): void {
   const seen = new Map<string, string>();
   for (const block of blocks) {
     for (let index = 0; index < block.labelLines.length; index += 1) {
-      const key = `${block.lane}:${block.labelStartLine + index}`;
+      const key = `${Math.round(block.labelXPx)}:${block.labelStartLine + index}`;
       expect(seen.get(key), `${block.id} and ${seen.get(key)} share ${key}`).toBeUndefined();
       seen.set(key, block.id);
     }
@@ -238,7 +238,7 @@ describe('layoutMargin — sg.tf nested', () => {
     expect(layout.blocks.every((block) => block.labelLines.length >= 1)).toBe(true);
   });
 
-  it('falls back to Truncate one-lane on the 830px mock', async () => {
+  it('falls back to Truncate with compact lanes on the 830px mock', async () => {
     const { blocks, lineChars } = await terraformBlocks('sg.tf');
     const layout = layoutMargin({
       editorWidthPx: 830,
@@ -249,15 +249,19 @@ describe('layoutMargin — sg.tf nested', () => {
       explanations: SG_TF_EXPLANATIONS,
     });
     expect(layout.stage).toBe('truncate');
-    expect(layout.nestedLanes).toBe(false);
+    expect(layout.nestedLanes).toBe(true);
     expect(layout.labelMaxLines).toBe(1);
     expect(layout.blocks).toHaveLength(4);
-    expect(layout.blocks.every((block) => block.lane === 0)).toBe(true);
+    const inner = layout.blocks.find((block) => block.depth === 1)!;
+    const outer = layout.blocks.find((block) => block.depth === 0)!;
+    expect(outer.barXPx - inner.barXPx).toBe(LAYOUT.truncateLaneStridePx);
+    expect(new Set(layout.blocks.map((block) => block.labelXPx)).size).toBe(1);
+    expect(inner.labelXPx).toBe(outer.barXPx + LAYOUT.labelInsetPx);
     expect(layout.blocks.every((block) => block.labelLines.length >= 1)).toBe(true);
     expectNoSharedLabelLines(layout.blocks);
   });
 
-  it('never draws a nested label on its parent’s label line in one lane', () => {
+  it('never draws a nested label on its parent’s label line in the shared column', () => {
     // parseDescription (lines 0–22) and its `const label =` (9–14): both
     // middles land on line 11, which drew the two labels over each other.
     const layout = layoutMargin({
@@ -280,11 +284,46 @@ describe('layoutMargin — sg.tf nested', () => {
       },
     });
     expect(layout.stage).toBe('truncate');
-    expect(layout.nestedLanes).toBe(false);
+    expect(layout.nestedLanes).toBe(true);
     expectNoSharedLabelLines(layout.blocks);
     for (const block of layout.blocks) {
       expect(block.labelLines.join(' ')).toBe(block.description);
     }
+    // The parent's label stays off the child's lines (9–14), so it is not
+    // read as the child's.
+    const parse = layout.blocks.find((block) => block.id === 'parse')!;
+    const end = parse.labelStartLine + parse.labelLines.length - 1;
+    expect(end < 9 || parse.labelStartLine > 14).toBe(true);
+  });
+
+  it('ends each nested bracket on its own x, innermost closest to the code', () => {
+    const layout = layoutMargin({
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+      longestLineChars: LAYOUT.mockLongestLineChars,
+      lineCharCounts: [],
+      blocks: [
+        {
+          id: 'component',
+          startLine: 0,
+          endLine: 40,
+          depth: 0,
+          children: [
+            {
+              id: 'handler',
+              startLine: 6,
+              endLine: 20,
+              depth: 1,
+              children: [{ id: 'onKeyDown', startLine: 12, endLine: 14, depth: 2 }],
+            },
+          ],
+        },
+      ],
+      explanations: { component: 'Slide-over.', handler: 'Wires Escape.', onKeyDown: 'Closes on Escape.' },
+    });
+    const bar = (id: string) => layout.blocks.find((block) => block.id === id)!.barXPx;
+    expect(bar('handler') - bar('onKeyDown')).toBe(LAYOUT.truncateLaneStridePx);
+    expect(bar('component') - bar('handler')).toBe(LAYOUT.truncateLaneStridePx);
   });
 
   it('omits unexplained nested children without leaving an empty outer lane', async () => {

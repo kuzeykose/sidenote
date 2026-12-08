@@ -421,18 +421,21 @@ describe('sg.tf nested lanes', () => {
     expect(outer[0]!.labelXPx - outer[0]!.barXPx).toBe(14);
   });
 
-  it('falls back to Truncate one-lane when nested Full does not fit the 830px mock', () => {
+  it('falls back to Truncate compact lanes when nested Full does not fit the 830px mock', () => {
     const result = nestedLayout(830);
     expect(result.spacePx).toBeCloseTo(251.2);
     expect(nestedFullNeedPx(1)).toBe(36 + 200 + 236);
     expect(result.nestedFullNeedPx).toBe(472);
     expect(result.nestedFullNeedPx).toBeGreaterThan(result.spacePx);
     expect(result.stage).toBe('truncate');
-    expect(result.nestedLanes).toBe(false);
+    expect(result.nestedLanes).toBe(true);
     expect(result.labelMaxLines).toBe(1);
     expect(result.blocks).toHaveLength(4);
-    expect(new Set(result.blocks.map((block) => block.barXPx)).size).toBe(1);
-    expect(result.blocks.every((block) => block.lane === 0)).toBe(true);
+    expect(result.laneStridePx).toBe(LAYOUT.truncateLaneStridePx);
+    expect(new Set(result.blocks.map((block) => block.barXPx)).size).toBe(2);
+    expect(result.blocks.filter((block) => block.depth === 1).every((block) => block.lane === 0)).toBe(true);
+    expect(result.blocks.filter((block) => block.depth === 0).every((block) => block.lane === 1)).toBe(true);
+    expect(new Set(result.blocks.map((block) => block.labelXPx)).size).toBe(1);
     expect(result.blocks.every((block) => block.labelWidthPx === 200)).toBe(true);
     expect(result.blocks.filter((block) => block.depth === 1)).toHaveLength(2);
     expect(result.blocks.filter((block) => block.depth === 0)).toHaveLength(2);
@@ -442,7 +445,7 @@ describe('sg.tf nested lanes', () => {
     const justShort = nestedLayout(editorWidthForSpace(471));
     expect(justShort.spacePx).toBeLessThan(472);
     expect(justShort.stage).toBe('truncate');
-    expect(justShort.nestedLanes).toBe(false);
+    expect(justShort.laneStridePx).toBe(LAYOUT.truncateLaneStridePx);
 
     const justFits = nestedLayout(editorWidthForSpace(473));
     expect(justFits.spacePx).toBeGreaterThanOrEqual(472);
@@ -456,13 +459,13 @@ describe('sg.tf nested lanes', () => {
     expect(outer[0]!.barXPx - inner[0]!.barXPx).toBe(200);
   });
 
-  it('collapses Truncate nested to one lane; Bracket-only keeps compact lanes', () => {
+  it('keeps compact nested lanes in Truncate and Bracket-only', () => {
     const truncated = nestedLayout(760);
     expect(truncated.stage).toBe('truncate');
-    expect(truncated.nestedLanes).toBe(false);
+    expect(truncated.nestedLanes).toBe(true);
     expect(truncated.blocks).toHaveLength(4);
     expect(truncated.labelMaxLines).toBe(1);
-    expect(new Set(truncated.blocks.map((block) => block.barXPx)).size).toBe(1);
+    expect(new Set(truncated.blocks.map((block) => block.barXPx)).size).toBe(2);
     expect(truncated.blocks.every((block) => block.labelWidthPx === truncated.blocks[0]?.labelWidthPx)).toBe(
       true,
     );
@@ -591,7 +594,7 @@ describe('nesting edge cases', () => {
     expect(result.washClipPx).toBeCloseTo(LONGEST * CH + 20);
   });
 
-  it('demotes three-level Full to Truncate one-lane on the 830px mock', () => {
+  it('demotes three-level Full to Truncate with one compact lane per level', () => {
     const result = layout({
       editorWidthPx: 830,
       blocks: [
@@ -613,9 +616,10 @@ describe('nesting edge cases', () => {
     expect(nestedFullNeedPx(2)).toBe(672);
     expect(result.spacePx).toBeLessThan(672);
     expect(result.stage).toBe('truncate');
-    expect(result.nestedLanes).toBe(false);
+    expect(result.nestedLanes).toBe(true);
     expect(result.blocks).toHaveLength(3);
-    expect(result.blocks.every((block) => block.lane === 0)).toBe(true);
+    expect(result.blocks.map((block) => block.lane)).toEqual([2, 1, 0]);
+    expect(result.blocks.map((block) => block.barXPx - result.blocks[2]!.barXPx)).toEqual([20, 10, 0]);
   });
 });
 

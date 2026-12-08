@@ -155,11 +155,10 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
   const charWidthPx = labelCharWidthPx(input.characterWidthPx);
   const blocked = overrunLines(geometry.blocks, input.lineCharCounts, input.characterWidthPx);
 
-  // Labels in one lane share an x, so two of them on the same editor line
-  // would be drawn on top of each other (a nested block whose middle line
-  // matches its parent's, in the one-lane layout). Place inner, shorter
-  // blocks first; outer blocks have more lines to move to.
-  const takenByLane = new Map<number, Set<number>>();
+  // Labels with the same x (one Full lane, or the shared Truncate label
+  // column) would be drawn on top of each other on the same editor line.
+  // Place inner, shorter blocks first; outer blocks have more lines to move to.
+  const takenByColumn = new Map<number, Set<number>>();
   const order = geometry.blocks
     .map((block, index) => ({ block, index }))
     .sort(
@@ -180,10 +179,19 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
     let labelLines: string[] = [];
     let labelStartLine = middle;
     if (geometry.stage !== 'bracket-only' && width > 0) {
-      const taken = takenByLane.get(block.lane) ?? new Set<number>();
-      takenByLane.set(block.lane, taken);
+      const column = Math.round(block.labelXPx);
+      const taken = takenByColumn.get(column) ?? new Set<number>();
+      takenByColumn.set(column, taken);
       const wanted = wrapLabel(description, width, charWidthPx, MAX_LABEL_LINES).length;
-      const slot = labelSlot(block.startLine, block.endLine, middle, wanted, taken, blocked);
+      const slot = labelSlot(
+        block.startLine,
+        block.endLine,
+        middle,
+        wanted,
+        taken,
+        blocked,
+        innerBlockLines(block, geometry.blocks),
+      );
       if (slot !== undefined) {
         labelStartLine = slot.start;
         labelLines = wrapLabel(description, width, charWidthPx, slot.count);
@@ -206,6 +214,30 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
   }
 
   return { ...geometry, blocks };
+}
+
+/**
+ * Lines of `block` that a block nested inside it also covers. A label there
+ * sits beside the inner bracket and reads as the inner block's.
+ */
+function innerBlockLines(
+  block: Pick<LaidOutBlock, 'startLine' | 'endLine'>,
+  blocks: readonly Pick<LaidOutBlock, 'startLine' | 'endLine'>[],
+): Set<number> {
+  const lines = new Set<number>();
+  for (const other of blocks) {
+    const inside =
+      other.startLine >= block.startLine &&
+      other.endLine <= block.endLine &&
+      !(other.startLine === block.startLine && other.endLine === block.endLine);
+    if (!inside) {
+      continue;
+    }
+    for (let line = other.startLine; line <= other.endLine; line += 1) {
+      lines.add(line);
+    }
+  }
+  return lines;
 }
 
 /**
@@ -236,10 +268,12 @@ function overrunLines(
  * Free run of up to `wanted` lines inside [startLine, endLine], as close to
  * the block's middle as possible. Fewer lines when the full run does not fit.
  *
- * `taken` holds lines other labels in this lane use. A run with a free line
- * above and below it wins over one that touches another label, so two
+ * `taken` holds lines other labels in this column use. A run with a free
+ * line above and below it wins over one that touches another label, so two
  * blocks' labels do not read as one paragraph; it may give up one wrapped
  * line for that. `blocked` lines (too long to draw after) are never used.
+ * `inner` lines belong to a nested block; the label avoids them when the
+ * block has room elsewhere, so it is read as this block's, not the inner one's.
  */
 export function labelSlot(
   startLine: number,
@@ -248,15 +282,20 @@ export function labelSlot(
   wanted: number,
   taken: ReadonlySet<number>,
   blocked: ReadonlySet<number> = new Set(),
+  inner: ReadonlySet<number> = new Set(),
 ): { start: number; count: number } | undefined {
   const most = Math.min(wanted, endLine - startLine + 1);
+  const fuller = Math.min(most, 2);
+  const none = new Set<number>();
   const passes = [
-    { separated: true, least: Math.min(most, 2) },
-    { separated: false, least: 1 },
+    { separated: true, avoid: inner, least: fuller },
+    { separated: false, avoid: inner, least: fuller },
+    { separated: true, avoid: none, least: fuller },
+    { separated: false, avoid: none, least: 1 },
   ];
-  for (const { separated, least } of passes) {
+  for (const { separated, avoid, least } of passes) {
     for (let count = most; count >= least; count -= 1) {
-      const start = closestRun(startLine, endLine, middle, count, taken, blocked, separated);
+      const start = closestRun(startLine, endLine, middle, count, taken, blocked, avoid, separated);
       if (start !== undefined) {
         return { start, count };
       }
@@ -272,6 +311,7 @@ function closestRun(
   count: number,
   taken: ReadonlySet<number>,
   blocked: ReadonlySet<number>,
+  avoid: ReadonlySet<number>,
   separated: boolean,
 ): number | undefined {
   const ideal = middle - Math.floor((count - 1) / 2);
@@ -279,7 +319,7 @@ function closestRun(
   for (let start = startLine; start + count - 1 <= endLine; start += 1) {
     let free = !separated || (!taken.has(start - 1) && !taken.has(start + count));
     for (let line = start; free && line < start + count; line += 1) {
-      if (taken.has(line) || blocked.has(line)) {
+      if (taken.has(line) || blocked.has(line) || avoid.has(line)) {
         free = false;
       }
     }
