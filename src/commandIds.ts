@@ -6,4 +6,5 @@ export const COMMANDS = {
   clearCache: 'sidenote.clearCache',
   explainBusy: 'sidenote.explainBusy',
   showLog: 'sidenote.showLog',
+  openSettings: 'sidenote.openSettings',
 } as const;

@@ -26,6 +26,7 @@ import {
   type ExplainScope,
 } from './explain';
 import {
+  OPEN_SETTINGS_ACTION,
   SET_API_KEY_ACTION,
   SHOW_LOG_ACTION,
   abortSignalFromCancellationToken,
@@ -36,6 +37,7 @@ import {
 } from './llm/provider';
 import { resolveClaudeCodeCwd } from './llm/claudeCode';
 import { appendSidenoteLog, showSidenoteLog } from './log';
+import { openSettingsPanel } from './settings/panel';
 import { refreshSidenoteStatusBar } from './statusBar';
 import {
   clearDecorations,
@@ -96,6 +98,9 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
     vscode.commands.registerCommand(COMMANDS.explainBusy, explainBusy),
     vscode.commands.registerCommand(COMMANDS.showLog, () => showSidenoteLog()),
+    vscode.commands.registerCommand(COMMANDS.openSettings, () => {
+      openSettingsPanel(context);
+    }),
   );
 }
 
@@ -399,6 +404,9 @@ function notifyExplainFailure(notice: ExplainFailureNotice): void {
   if (notice.offerSetApiKey) {
     actions.push(SET_API_KEY_ACTION);
   }
+  if (notice.offerOpenSettings) {
+    actions.push(OPEN_SETTINGS_ACTION);
+  }
   if (notice.offerShowLog) {
     actions.push(SHOW_LOG_ACTION);
   }
@@ -412,6 +420,9 @@ function notifyExplainFailure(notice: ExplainFailureNotice): void {
     }
     if (choice === SHOW_LOG_ACTION) {
       showSidenoteLog();
+    }
+    if (choice === OPEN_SETTINGS_ACTION && extensionContext) {
+      openSettingsPanel(extensionContext);
     }
   });
 }

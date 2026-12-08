@@ -26,6 +26,13 @@ import {
   nvmCurrentBinDir,
   resolveClaudeCodeCwd,
 } from '../src/llm/claudeCode';
+import {
+  classifyGeminiHttpError,
+  createGeminiProvider,
+  GEMINI_DEFAULT_BASE_URL,
+  geminiModelPath,
+} from '../src/llm/gemini';
+import { createGrokProvider, GROK_DEFAULT_BASE_URL } from '../src/llm/grok';
 import { createOpenAIProvider, OPENAI_DEFAULT_BASE_URL } from '../src/llm/openai';
 import {
   abortSignalFromCancellationToken,
@@ -39,6 +46,14 @@ import {
 } from '../src/llm/provider';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const DEFAULT_TEST_MODELS = {
+  openai: 'gpt-4.1',
+  anthropic: 'claude-sonnet-4-5',
+  gemini: 'gemini-3.8-flash',
+  grok: 'grok-4.7',
+  'openai-compatible': 'gpt-4.1',
+  'claude-code': '',
+} as const;
 const SECRET_KEY = 'sk-test-secret-key-do-not-leak';
 const ANTHROPIC_KEY = 'sk-ant-test-secret-key-leak';
 
@@ -108,7 +123,7 @@ function hangingFetch(): Mock<FetchLike> {
 }
 
 async function setup(input: {
-  provider: 'openai' | 'anthropic' | 'openai-compatible' | 'claude-code';
+  provider: 'openai' | 'anthropic' | 'gemini' | 'grok' | 'openai-compatible' | 'claude-code';
   model?: string;
   baseUrl?: string;
   claudeCodePath?: string;
@@ -117,9 +132,7 @@ async function setup(input: {
   const secrets = new MemorySecretStorage();
   const settings = new MemorySettings({
     provider: input.provider,
-    model:
-      input.model ??
-      (input.provider === 'anthropic' ? 'claude-sonnet-4-5' : input.provider === 'claude-code' ? '' : 'gpt-4.1'),
+    model: input.model ?? DEFAULT_TEST_MODELS[input.provider],
     baseUrl: input.baseUrl ?? '',
     claudeCodePath: input.claudeCodePath ?? 'claude',
   });
@@ -244,6 +257,12 @@ function successfulClaudeSpawn(result = '{"blocks":[]}') {
 function openaiBody(prompt = '{"blocks":[]}') {
   return {
     choices: [{ message: { content: prompt } }],
+  };
+}
+
+function geminiBody(prompt = '{"blocks":[]}') {
+  return {
+    candidates: [{ content: { role: 'model', parts: [{ text: prompt }] }, finishReason: 'STOP', index: 0 }],
   };
 }
 
@@ -386,6 +405,148 @@ describe('Anthropic request shape', () => {
   });
 });
 
+describe('Gemini request shape', () => {
+  it('POSTs generateContent with x-goog-api-key, a JSON system instruction, and JSON mime type', async () => {
+    await setup({ provider: 'gemini' });
+    const fetch = mockFetch(200, geminiBody('{"ids":["g"]}'));
+    const provider = createGeminiProvider({ fetch });
+
+    const result = await provider.send({ prompt: '{"ids":["g"]}' });
+
+    expect(provider.id).toBe('gemini');
+    expect(result.text).toBe('{"ids":["g"]}');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe(`${GEMINI_DEFAULT_BASE_URL}/models/gemini-3.8-flash:generateContent`);
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/json',
+      'x-goog-api-key': SECRET_KEY,
+    });
+    expect(String(url)).not.toContain(SECRET_KEY);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      systemInstruction: { parts: [{ text: JSON_OUTPUT_INSTRUCTION }] },
+      contents: [{ role: 'user', parts: [{ text: '{"ids":["g"]}' }] }],
+      generationConfig: { responseMimeType: 'application/json' },
+    });
+  });
+
+  it('accepts a models/ prefix and encodes the model name into the path', () => {
+    expect(geminiModelPath('models/gemini-3.8-flash')).toBe('/models/gemini-3.8-flash:generateContent');
+    expect(geminiModelPath(' gemini-x/../y ')).toBe('/models/gemini-x%2F..%2Fy:generateContent');
+  });
+
+  it('joins answer parts and skips thought summaries', async () => {
+    await setup({ provider: 'gemini' });
+    const fetch = mockFetch(200, {
+      candidates: [
+        {
+          content: {
+            role: 'model',
+            parts: [{ text: 'thinking about it', thought: true }, { text: '{"blocks":' }, { text: '[]}' }],
+          },
+          finishReason: 'STOP',
+        },
+      ],
+    });
+    const result = await createGeminiProvider({ fetch }).send({ prompt: '{}' });
+    expect(result.text).toBe('{"blocks":[]}');
+  });
+
+  it('reports a blocked prompt as a parse failure naming the reason', async () => {
+    await setup({ provider: 'gemini' });
+    const fetch = mockFetch(200, { promptFeedback: { blockReason: 'SAFETY' } });
+    const error = await createGeminiProvider({ fetch })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'parse', provider: 'gemini' });
+    expect((error as LlmError).message).toContain('SAFETY');
+  });
+
+  it('maps a bad key (400 API_KEY_INVALID or 403) to auth and an unknown model (404) to config', async () => {
+    expect(classifyGeminiHttpError(400, '{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}')).toBe(
+      'auth',
+    );
+    expect(classifyGeminiHttpError(400, '{"error":{"message":"bad request"}}')).toBeUndefined();
+    expect(classifyGeminiHttpError(403, '')).toBe('auth');
+    expect(classifyGeminiHttpError(404, '')).toBe('config');
+
+    await setup({ provider: 'gemini' });
+    const badKey = mockFetch(400, {
+      error: { message: `API key not valid: ${SECRET_KEY}`, details: [{ reason: 'API_KEY_INVALID' }] },
+    });
+    const authError = await createGeminiProvider({ fetch: badKey })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(authError).toMatchObject({ kind: 'auth', provider: 'gemini', status: 400 });
+    expectNoSecret(authError, SECRET_KEY);
+
+    const missingModel = mockFetch(404, { error: { message: 'models/nope is not found' } });
+    const configError = await createGeminiProvider({ fetch: missingModel })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(configError).toMatchObject({ kind: 'config', provider: 'gemini', status: 404 });
+  });
+
+  it('refuses to send without a key or a model, without calling fetch', async () => {
+    await setup({ provider: 'gemini', apiKey: null });
+    const fetch = mockFetch(200, geminiBody());
+    const noKey = await createGeminiProvider({ fetch })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(noKey).toMatchObject({ kind: 'auth', provider: 'gemini' });
+
+    await setup({ provider: 'gemini', model: '' });
+    const noModel = await createGeminiProvider({ fetch })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(noModel).toMatchObject({ kind: 'config', provider: 'gemini' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Grok request shape', () => {
+  it('POSTs chat completions to the xAI URL with a bearer key and no json_object mode', async () => {
+    await setup({ provider: 'grok' });
+    const fetch = mockFetch(200, openaiBody('{"ids":["x"]}'));
+    const provider = createGrokProvider({ fetch });
+
+    const result = await provider.send({ prompt: '{"ids":["x"]}' });
+
+    expect(provider.id).toBe('grok');
+    expect(result.text).toBe('{"ids":["x"]}');
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe(`${GROK_DEFAULT_BASE_URL}/chat/completions`);
+    expect(GROK_DEFAULT_BASE_URL).toBe('https://api.x.ai/v1');
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${SECRET_KEY}`,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      model: 'grok-4.7',
+      messages: [
+        { role: 'system', content: JSON_OUTPUT_INSTRUCTION },
+        { role: 'user', content: '{"ids":["x"]}' },
+      ],
+    });
+  });
+
+  it('ignores sidenote.baseUrl and refuses to send without a key', async () => {
+    await setup({ provider: 'grok', baseUrl: 'https://example.invalid/v1' });
+    const fetch = mockFetch(200, openaiBody());
+    await createGrokProvider({ fetch }).send({ prompt: '{}' });
+    expect(fetch.mock.calls[0][0]).toBe(`${GROK_DEFAULT_BASE_URL}/chat/completions`);
+
+    await setup({ provider: 'grok', apiKey: null });
+    const noKeyFetch = mockFetch(200, openaiBody());
+    const error = await createGrokProvider({ fetch: noKeyFetch })
+      .send({ prompt: '{}' })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'auth', provider: 'grok' });
+    expect(noKeyFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('typed HTTP errors', () => {
   it.each([
     {
@@ -399,6 +560,18 @@ describe('typed HTTP errors', () => {
       setupProvider: () => setup({ provider: 'anthropic' }),
       create: (fetch: Mock<FetchLike>) => createAnthropicProvider({ fetch }),
       secret: ANTHROPIC_KEY,
+    },
+    {
+      name: 'Gemini',
+      setupProvider: () => setup({ provider: 'gemini' }),
+      create: (fetch: Mock<FetchLike>) => createGeminiProvider({ fetch }),
+      secret: SECRET_KEY,
+    },
+    {
+      name: 'Grok',
+      setupProvider: () => setup({ provider: 'grok' }),
+      create: (fetch: Mock<FetchLike>) => createGrokProvider({ fetch }),
+      secret: SECRET_KEY,
     },
     {
       name: 'OpenAI-compatible',
@@ -823,6 +996,18 @@ describe('getProvider and config wiring', () => {
     expect(provider.id).toBe('anthropic');
     await provider.send({ prompt: '{}' });
     expect(String(fetch.mock.calls[0][0])).toContain('/v1/messages');
+  });
+
+  it.each([
+    { provider: 'gemini' as const, body: geminiBody(), urlPart: ':generateContent' },
+    { provider: 'grok' as const, body: openaiBody(), urlPart: 'api.x.ai/v1/chat/completions' },
+  ])('dispatches $provider from sidenote.provider', async ({ provider: id, body, urlPart }) => {
+    await setup({ provider: id });
+    const fetch = mockFetch(200, body);
+    const provider = getProvider({ fetch });
+    expect(provider.id).toBe(id);
+    await provider.send({ prompt: '{}' });
+    expect(String(fetch.mock.calls[0][0])).toContain(urlPart);
   });
 
   it('dispatches Claude Code from sidenote.provider without fetch or a key', async () => {

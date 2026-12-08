@@ -29,6 +29,11 @@ const architectureFiles = [
   'src/llm/openai.ts',
   'src/llm/anthropic.ts',
   'src/llm/claudeCode.ts',
+  'src/llm/gemini.ts',
+  'src/llm/grok.ts',
+  'src/settings/model.ts',
+  'src/settings/html.ts',
+  'src/settings/panel.ts',
   'src/llm/prompt.ts',
   'src/llm/batch.ts',
   'src/explain.ts',
@@ -103,6 +108,7 @@ describe('scaffold', () => {
       'sidenote.setApiKey',
       'sidenote.clearCache',
       'sidenote.showLog',
+      'sidenote.openSettings',
     ]);
     expect(pkg.activationEvents).toContain('onStartupFinished');
     expect(pkg.activationEvents).not.toContain('onCommand:sidenote.spikeRender');

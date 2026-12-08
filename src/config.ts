@@ -1,6 +1,6 @@
 export const CONFIG_SECTION = 'sidenote';
 
-export const PROVIDER_IDS = ['claude-code', 'openai', 'anthropic', 'openai-compatible'] as const;
+export const PROVIDER_IDS = ['claude-code', 'openai', 'anthropic', 'gemini', 'grok', 'openai-compatible'] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -15,15 +15,31 @@ export const MIN_TIMEOUT_SECONDS = 1;
 
 export const MAX_TIMEOUT_SECONDS = 600;
 
-export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'openai-compatible'] as const;
+export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'gemini', 'grok', 'openai-compatible'] as const;
 
 export type KeyBasedProviderId = (typeof KEY_BASED_PROVIDER_IDS)[number];
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
   'claude-code': 'Claude Code',
-  openai: 'OpenAI',
+  openai: 'ChatGPT (OpenAI)',
   anthropic: 'Anthropic',
+  gemini: 'Gemini',
+  grok: 'Grok (xAI)',
   'openai-compatible': 'OpenAI-compatible',
+};
+
+/**
+ * Model names offered as suggestions on the settings page. They are hints, not
+ * defaults: Sidenote never sends a model the user did not pick. Checked against
+ * each provider's model docs in December 2026; any name the API accepts works.
+ */
+export const SUGGESTED_MODELS: Record<ProviderId, readonly string[]> = {
+  'claude-code': ['sonnet', 'opus', 'haiku'],
+  openai: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna'],
+  anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+  gemini: ['gemini-3.8-flash', 'gemini-4-argon'],
+  grok: ['grok-4.7', 'grok-4.20-0309-non-reasoning'],
+  'openai-compatible': [],
 };
 
 export const CLAUDE_CODE_NO_API_KEY_MESSAGE =
@@ -71,6 +87,10 @@ export function isProviderId(value: unknown): value is ProviderId {
 
 export function providerNeedsApiKey(provider: ProviderId): boolean {
   return provider !== 'claude-code';
+}
+
+export function isKeyBasedProviderId(value: unknown): value is KeyBasedProviderId {
+  return typeof value === 'string' && (KEY_BASED_PROVIDER_IDS as readonly string[]).includes(value);
 }
 
 export function initializeConfig(input: {
