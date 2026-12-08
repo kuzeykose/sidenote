@@ -43,7 +43,6 @@ const architectureFiles = [
   'src/render/hover.ts',
   'src/state.ts',
   'src/config.ts',
-  'src/statusBar.ts',
   'src/log.ts',
   'src/commandIds.ts',
   'package.json',

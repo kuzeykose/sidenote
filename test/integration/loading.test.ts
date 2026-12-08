@@ -35,7 +35,6 @@ type SidenoteExtensionApi = {
   isExplaining: (uri?: string) => boolean;
   loadingMessage: () => string | undefined;
   getFileState: (uri: string) => Map<string, 'loading' | 'fresh' | 'stale'>;
-  statusBar: () => { visible: boolean; text: string } | undefined;
 };
 
 type DelayedProvider = LlmProvider & {
@@ -211,10 +210,6 @@ suite('Loading state (real host)', () => {
     assert.deepEqual(loading?.hovers, {});
     assert.equal(api.isExplaining(), true);
     assert.equal(api.loadingMessage(), 'Explaining main.tf…');
-    await waitFor(
-      () => api.statusBar()?.text ?? '',
-      (text) => /Explaining/.test(text),
-    );
     const uri = editor.document.uri.toString();
     assert.equal(api.getFileState(uri).get('resource.aws_s3_bucket.deploys'), 'loading');
     assert.equal(provider.calls, 1);

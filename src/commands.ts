@@ -38,7 +38,6 @@ import {
 import { resolveClaudeCodeCwd } from './llm/claudeCode';
 import { appendSidenoteLog, showSidenoteLog } from './log';
 import { openSettingsPanel } from './settings/panel';
-import { refreshSidenoteStatusBar } from './statusBar';
 import {
   clearDecorations,
   marginSessionInput,
@@ -254,7 +253,6 @@ async function runExplain(
   }
 
   beginExplain(fileKey, fileName, paths, { merge: true });
-  refreshSidenoteStatusBar();
   void setExplainingContext(true);
   if (showLoading) {
     renderDecorations(editor, {
@@ -561,9 +559,7 @@ function isFileVisible(uri: string): boolean {
 }
 
 async function setExplainingContext(value: boolean): Promise<void> {
-  refreshSidenoteStatusBar();
   await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
-  refreshSidenoteStatusBar();
 }
 
 function fileNameOf(document: vscode.TextDocument): string {
