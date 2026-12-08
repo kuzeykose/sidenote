@@ -55,22 +55,10 @@ export function estimatedCharWidthPx(fontSize: number): number {
   return LAYOUT.characterWidthPx * (fontSize / 14);
 }
 
-export function ellipsis(text: string, maxChars: number): string {
-  if (maxChars <= 0) {
-    return '';
-  }
-  if (text.length <= maxChars) {
-    return text;
-  }
-  if (maxChars === 1) {
-    return '…';
-  }
-  return `${text.slice(0, maxChars - 1)}…`;
-}
-
 /**
- * Word-wrap `text` to at most `maxLines` lines of `maxWidthPx`. Only the last
- * line is cut with an ellipsis, and only when the text still does not fit.
+ * Word-wrap `text` to at most `maxLines` lines of `maxWidthPx`. Nothing is
+ * cut: when the text does not fit, the last line holds the rest and runs
+ * past `maxWidthPx`.
  */
 export function wrapLabel(
   text: string,
@@ -86,7 +74,7 @@ export function wrapLabel(
     lines.push(rest.slice(0, breakAt).trimEnd());
     rest = rest.slice(breakAt).trimStart();
   }
-  lines.push(ellipsis(rest, maxChars));
+  lines.push(rest);
   return lines;
 }
 

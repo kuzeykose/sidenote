@@ -76,7 +76,7 @@ Explained blocks get a `]`-style bracket in a shared column after the longest li
 | Stage | When | What you see |
 | --- | --- | --- |
 | **Full** | enough space | Two-line labels, 36px gap, nested lanes when blocks nest |
-| **Truncate** | less space, or nested Full does not fit | One-line ellipsis labels; nested Full falls back to a single shared lane |
+| **Truncate** | less space, or nested Full does not fit | Narrower labels, never cut; nested Full falls back to a single shared lane |
 | **Bracket-only** | tight space | Brackets only; hover is the one-line label |
 
 The caret’s innermost explained block is active (slightly brighter). Ancestors stay inactive.

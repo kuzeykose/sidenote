@@ -6,7 +6,6 @@ import { LAYOUT, availableSpacePx, stageForSpace } from '../src/render/layout';
 import {
   editorLineHeightPx,
   goldenLineHeightRatio,
-  ellipsis,
   estimatedCharWidthPx,
   layoutSpike,
   visibleCharCount,
@@ -33,19 +32,17 @@ const unnested = [
 ];
 
 describe('spike label wrapping and measurements', () => {
-  it('wraps Full labels onto two lines and ellipsizes Truncate', () => {
+  it('wraps Full labels onto two lines and never cuts text', () => {
     const text = 'Creates the VPC and public subnets for the load balancer.';
     const two = wrapLabel(text, 200, 6, 2);
     expect(two.length).toBe(2);
     expect(two.join(' ')).toContain('VPC');
     const one = wrapLabel(text, 104, 6, 1);
     expect(one).toHaveLength(1);
-    expect(one[0]?.endsWith('…')).toBe(true);
+    expect(one[0]).toBe(text);
   });
 
-  it('ellipsis and tab-aware widths', () => {
-    expect(ellipsis('abcd', 4)).toBe('abcd');
-    expect(ellipsis('abcde', 4)).toBe('abc…');
+  it('tab-aware widths', () => {
     expect(visibleCharCount('\tfoo', 4)).toBe(7);
     expect(estimatedCharWidthPx(14)).toBeCloseTo(8.4);
     expect(goldenLineHeightRatio('linux')).toBe(1.35);
@@ -72,7 +69,7 @@ describe('layoutSpike', () => {
     expect(layout.blocks[0]?.id).toBe('a');
   });
 
-  it('Truncate: one ellipsis line; Bracket-only: no label lines', () => {
+  it('Truncate: one full line; Bracket-only: no label lines', () => {
     const truncated = layoutSpike({
       editorWidthPx: LAYOUT.mockTruncateEditorWidthPx,
       longestLineChars: LAYOUT.mockLongestLineChars,
@@ -81,7 +78,7 @@ describe('layoutSpike', () => {
     });
     expect(truncated.stage).toBe('truncate');
     expect(truncated.blocks[0]?.labelLines).toHaveLength(1);
-    expect(truncated.blocks[0]?.labelLines[0]).toMatch(/…$/);
+    expect(truncated.blocks[0]?.labelLines[0]).toBe(unnested[0]?.description);
 
     const brackets = layoutSpike({
       editorWidthPx: LAYOUT.mockBracketOnlyEditorWidthPx,

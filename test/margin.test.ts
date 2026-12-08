@@ -11,7 +11,6 @@ import {
 import { MAIN_TF_EXPLANATIONS, SG_TF_EXPLANATIONS } from '../src/render/fixtureExplanations';
 import { LAYOUT } from '../src/render/layout';
 import {
-  MAX_LABEL_LINES,
   explainedExtents,
   innermostBlockId,
   labelSlot,
@@ -58,12 +57,12 @@ describe('labelSlot', () => {
 });
 
 describe('wrapLabel', () => {
-  it('wraps to three lines and only cuts what still does not fit', () => {
+  it('wraps to three lines and keeps the rest on the last line', () => {
     const text = 'Stores or overwrites a description for a hash, leaving other cached hashes alone.';
     const lines = wrapLabel(text, 214, 6.2, 3);
     expect(lines).toHaveLength(3);
     expect(lines.join(' ')).toBe(text);
-    expect(wrapLabel(text, 214, 6.2, 2).at(-1)).toMatch(/…$/);
+    expect(wrapLabel(text, 214, 6.2, 2).join(' ')).toBe(text);
   });
 });
 
@@ -185,7 +184,7 @@ describe('layoutMargin — main.tf unnested', () => {
     for (const block of truncated.blocks) {
       const span = block.endLine - block.startLine + 1;
       expect(block.labelLines.length).toBeGreaterThanOrEqual(1);
-      expect(block.labelLines.length).toBeLessThanOrEqual(Math.min(MAX_LABEL_LINES, span));
+      expect(block.labelLines.length).toBeLessThanOrEqual(span);
       expect(block.labelStartLine).toBeGreaterThanOrEqual(block.startLine);
       expect(block.labelStartLine + block.labelLines.length - 1).toBeLessThanOrEqual(block.endLine);
       // Fixture labels fit in three lines, so nothing is cut.
