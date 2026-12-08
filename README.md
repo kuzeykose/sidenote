@@ -2,7 +2,7 @@
 
 Sidenote is a VS Code / Cursor extension that draws a bracket beside each code block in a right margin, with a one-line LLM description. That layout is **Layout A**: a shared column after the longest line, nested lanes when blocks nest, and muted italic labels.
 
-It only explains when you ask. Opening a file, typing, moving the caret, hovering, and going stale never call a provider. There is no Sidenote backend. You bring your own model: the default is the local [Claude Code](https://code.claude.com/docs/en/quickstart) CLI (`claude-code`) and your Claude subscription. OpenAI, Anthropic, and OpenAI-compatible endpoints are optional.
+It only explains when you ask. Opening a file, typing, moving the caret, hovering, and going stale never call a provider. There is no Sidenote backend. You bring your own model: the default is the local [Claude Code](https://code.claude.com/docs/en/quickstart) CLI (`claude-code`) and your Claude subscription. ChatGPT (OpenAI API), Anthropic, Gemini, Grok (xAI), and OpenAI-compatible endpoints are optional.
 
 ## Install
 
@@ -29,17 +29,30 @@ The default provider is **Claude Code**. Sidenote runs the local `claude` CLI. N
 
 GUI-launched editors (especially on macOS) often have a short PATH. If Sidenote cannot find `claude`, set `sidenote.claudeCodePath`, or rely on the built-in fallbacks: `~/.claude/local/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, `~/.npm-global/bin/claude`.
 
-To use a key-based provider, set `sidenote.provider` to `openai`, `anthropic`, or `openai-compatible`, then run **Sidenote: Set API key**. Keys go in SecretStorage. Do not paste keys into `settings.json`.
+The easiest way to switch is **Sidenote: Open settings**. It is a settings page where you pick the provider and model, paste an API key, and see whether Sidenote is ready to explain. Keys go in SecretStorage (your OS keychain via VS Code), never in `settings.json`, and the page never shows a saved key back.
+
+| Provider | `sidenote.provider` | Needs | Example models |
+| --- | --- | --- | --- |
+| Claude Code (default) | `claude-code` | The `claude` CLI, signed in with your Claude subscription | CLI default, or `sonnet`, `opus` |
+| ChatGPT | `openai` | An [OpenAI API](https://platform.openai.com) key (a ChatGPT plan does not include API usage) | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6-luna` |
+| Anthropic | `anthropic` | An [Anthropic API](https://console.anthropic.com) key | `claude-sonnet-5-5` |
+| Gemini | `gemini` | A [Gemini API](https://aistudio.google.com) key from Google AI Studio | `gemini-3.8-flash`, `gemini-4-argon` |
+| Grok | `grok` | An [xAI API](https://console.x.ai) key | `grok-4.7`, `grok-4.20-0309-non-reasoning` |
+| OpenAI-compatible | `openai-compatible` | A base URL; a key only if the server asks | Whatever the server serves |
+
+The example models are suggestions on the settings page, not defaults. Any model name the provider's API accepts works.
+
+You can also set everything by hand: set `sidenote.provider` and `sidenote.model`, then run **Sidenote: Set API key**.
 
 | Setting | What it does |
 | --- | --- |
-| `sidenote.provider` | `claude-code` (default), `openai`, `anthropic`, or `openai-compatible` |
+| `sidenote.provider` | `claude-code` (default), `openai`, `anthropic`, `gemini`, `grok`, or `openai-compatible` |
 | `sidenote.model` | Model name. Optional for Claude Code (the CLI default is used when empty). Required for the key-based providers. |
-| `sidenote.baseUrl` | Base URL for **openai-compatible** only (Ollama, OpenRouter). Ignored for Claude Code, OpenAI, and Anthropic. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1` |
+| `sidenote.baseUrl` | Base URL for **openai-compatible** only (Ollama, OpenRouter). Ignored for every other provider. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1` |
 | `sidenote.claudeCodePath` | Path to the Claude Code binary. Default `claude`. |
 | `sidenote.timeoutSeconds` | How long to wait for a provider response. Default `180`. Claude Code often needs 30–90+ seconds for a whole file. |
 
-**Sidenote: Set API key** stores or clears a key for the current key-based provider. If the current provider is Claude Code, it explains that no key is needed and can still set a key for OpenAI, Anthropic, or an OpenAI-compatible endpoint.
+**Sidenote: Set API key** stores or clears a key for the current key-based provider. If the current provider is Claude Code, it explains that no key is needed and can still set a key for any key-based provider.
 
 ## Commands
 
@@ -49,6 +62,7 @@ Nothing in this list runs on its own.
 | --- | --- |
 | **Sidenote: Explain this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Same action as the sparkle in the editor title (when the host shows it), the **$(sparkle) Sidenote** status bar item on the right, and **Sidenote: Explain this file** on the editor context menu. |
 | **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. Also on the editor context menu when there is a selection. |
+| **Sidenote: Open settings** | Settings page: pick the provider and model, save or remove API keys, and check that Explain is ready. |
 | **Sidenote: Set API key** | Store or clear a provider key in SecretStorage. |
 | **Sidenote: Clear cache** | Drop cached descriptions for this workspace. Drawn labels stay until you explain again. |
 | **Sidenote: Show log** | Open the **Sidenote** Output channel (prompt sent to Claude, CLI stdout, parsed result, and which labels were drawn). |
@@ -108,7 +122,8 @@ Failed Explain, Explain selection, and Re-explain show an ordinary VS Code warni
 
 | Failure | What you see |
 | --- | --- |
-| Missing API key, or 401 | Warning; **Set API key** is offered for key-based providers. The stored secret is not deleted. |
+| Missing API key, or 401 (Gemini: 400 `API_KEY_INVALID` or 403) | Warning; **Set API key** is offered for key-based providers. The stored secret is not deleted. |
+| No model set, or an unknown Gemini model (404) | Warning with **Open settings**. |
 | Claude CLI missing or not signed in | The CLI message. **Set API key** is not offered. |
 | Rate limit (429) | One rate-limit warning. Existing labels stay. |
 | Malformed response | Nothing from that reply is cached or drawn. |

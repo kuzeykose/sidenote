@@ -93,8 +93,14 @@ describe('contributed settings', () => {
       'claude-code',
       'openai',
       'anthropic',
+      'gemini',
+      'grok',
       'openai-compatible',
     ]);
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.enum).toEqual([...PROVIDER_IDS]);
+    expect(pkg.contributes.configuration.properties['sidenote.provider']?.enumDescriptions).toHaveLength(
+      PROVIDER_IDS.length,
+    );
     expect(pkg.contributes.configuration.properties['sidenote.provider']?.default).toBe('claude-code');
     expect(pkg.contributes.configuration.properties['sidenote.provider']?.enumDescriptions?.[0]).toMatch(
       /Claude subscription/i,
@@ -230,6 +236,8 @@ describe('SecretStorage wrapper', () => {
       'sidenote.apiKey.claude-code',
       'sidenote.apiKey.openai',
       'sidenote.apiKey.anthropic',
+      'sidenote.apiKey.gemini',
+      'sidenote.apiKey.grok',
       'sidenote.apiKey.openai-compatible',
     ]);
     expect(secrets.ops.filter((op) => op.op === 'store').every((op) => op.key.startsWith('sidenote.apiKey.'))).toBe(

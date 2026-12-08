@@ -9,6 +9,7 @@ import {
   type LlmProvider,
   type LlmProviderDeps,
   type LlmSendRequest,
+  type LlmSendResult,
 } from './provider';
 
 export const OPENAI_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -41,7 +42,7 @@ async function sendOpenAI(request: LlmSendRequest, deps: LlmProviderDeps) {
   if (settings.model.length === 0) {
     throw new LlmError({
       kind: 'config',
-      message: 'No model is configured.',
+      message: 'No model is configured. Pick one in Sidenote: Open settings.',
       provider,
     });
   }
@@ -55,32 +56,63 @@ async function sendOpenAI(request: LlmSendRequest, deps: LlmProviderDeps) {
     });
   }
 
+  return sendChatCompletions({
+    provider,
+    baseUrl,
+    apiKey,
+    model: settings.model,
+    prompt: request.prompt,
+    signal: request.signal,
+    jsonMode: true,
+    deps,
+  });
+}
+
+/**
+ * One OpenAI-style `/chat/completions` call. Shared by OpenAI, OpenAI-compatible
+ * endpoints, and Grok (xAI serves the same API shape).
+ */
+export async function sendChatCompletions(input: {
+  provider: ProviderId;
+  baseUrl: string;
+  apiKey: string | undefined;
+  model: string;
+  prompt: string;
+  signal?: AbortSignal;
+  /** Ask for `response_format: json_object`. Off where a provider does not document it. */
+  jsonMode: boolean;
+  deps: LlmProviderDeps;
+}): Promise<LlmSendResult> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (apiKey !== undefined) {
-    headers.Authorization = `Bearer ${apiKey}`;
+  if (input.apiKey !== undefined) {
+    headers.Authorization = `Bearer ${input.apiKey}`;
+  }
+
+  const body: Record<string, unknown> = {
+    model: input.model,
+    messages: [
+      { role: 'system', content: JSON_OUTPUT_INSTRUCTION },
+      { role: 'user', content: input.prompt },
+    ],
+  };
+  if (input.jsonMode) {
+    body.response_format = { type: 'json_object' };
   }
 
   const payload = await postJson({
-    provider,
-    url: joinUrl(baseUrl, '/chat/completions'),
+    provider: input.provider,
+    url: joinUrl(input.baseUrl, '/chat/completions'),
     headers,
-    body: {
-      model: settings.model,
-      messages: [
-        { role: 'system', content: JSON_OUTPUT_INSTRUCTION },
-        { role: 'user', content: request.prompt },
-      ],
-      response_format: { type: 'json_object' },
-    },
-    apiKey,
-    signal: request.signal,
-    fetch: resolveFetch(deps),
-    timeoutMs: resolveTimeoutMs(deps),
+    body,
+    apiKey: input.apiKey,
+    signal: input.signal,
+    fetch: resolveFetch(input.deps),
+    timeoutMs: resolveTimeoutMs(input.deps),
   });
 
-  return { text: extractOpenAIText(payload, provider, apiKey) };
+  return { text: extractOpenAIText(payload, input.provider, input.apiKey) };
 }
 
 function extractOpenAIText(payload: unknown, provider: ProviderId, apiKey: string | undefined): string {

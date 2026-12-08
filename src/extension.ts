@@ -17,6 +17,8 @@ import {
 import { explainBlocks, setTestProvider } from './explain';
 import { createAnthropicProvider } from './llm/anthropic';
 import { createClaudeCodeProvider } from './llm/claudeCode';
+import { createGeminiProvider } from './llm/gemini';
+import { createGrokProvider } from './llm/grok';
 import { createOpenAIProvider } from './llm/openai';
 import { describeUncachedBlocks } from './llm/batch';
 import { buildPrompt, parseBlockResponse } from './llm/prompt';
@@ -30,6 +32,7 @@ import {
 } from './render/decorations';
 import { registerHover } from './render/hover';
 import { computeLayout } from './render/layout';
+import { settingsPanelSnapshot } from './settings/panel';
 import { getFileState, isExplaining, loadingMessage } from './state';
 
 /** Architecture stubs from #1. Later issues replace these with real wiring. */
@@ -43,6 +46,8 @@ export const architectureModules = {
   createAnthropicProvider,
   createClaudeCodeProvider,
   createOpenAIProvider,
+  createGeminiProvider,
+  createGrokProvider,
   buildPrompt,
   parseBlockResponse,
   describeUncachedBlocks,
@@ -76,6 +81,7 @@ export type SidenoteExtensionApi = {
   loadingMessage: typeof loadingMessage;
   getFileState: typeof getFileState;
   statusBar: typeof sidenoteStatusBarSnapshot;
+  settingsPage: typeof settingsPanelSnapshot;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -107,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     loadingMessage,
     getFileState,
     statusBar: sidenoteStatusBarSnapshot,
+    settingsPage: settingsPanelSnapshot,
   };
 }
 

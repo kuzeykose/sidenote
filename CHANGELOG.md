@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Sidenote: Open settings.** A settings page to pick the provider and model, save or remove API keys, and see whether Explain is ready. Keys stay in SecretStorage; the page only learns whether one is saved. Saving writes just the values you changed, to the workspace when the workspace already overrides them and to user settings otherwise. Misconfiguration warnings for key-based providers now offer **Open settings**.
+- **Gemini provider** (`gemini`): Gemini API `generateContent` with an `x-goog-api-key` key and JSON output mode. A bad key (400 `API_KEY_INVALID` or 403) is reported as an auth failure, an unknown model (404) as a settings problem, and a blocked prompt names Gemini's reason.
+- **Grok provider** (`grok`): xAI's OpenAI-compatible chat completions at `https://api.x.ai/v1` with a bearer key.
+- The `openai` provider is now labelled **ChatGPT (OpenAI)**. It is the same OpenAI API provider as before.
+
 ## 0.0.8
 
 ### Fixed

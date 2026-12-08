@@ -211,7 +211,7 @@ describe('explainFailureNotice', () => {
         new LlmError({ kind: 'auth', message: 'Authentication failed. Check the API key.', provider: 'openai' }),
       ),
     ).toEqual({
-      message: 'Sidenote could not authenticate with OpenAI. Check the API key.',
+      message: 'Sidenote could not authenticate with ChatGPT (OpenAI). Check the API key.',
       offerSetApiKey: true,
     });
     expect(
@@ -281,6 +281,33 @@ describe('explainFailureNotice', () => {
     ).toBe(false);
   });
 
+  it('offers Open settings for a key-based provider misconfiguration, not for Claude Code', () => {
+    expect(
+      explainFailureNotice(
+        new LlmError({
+          kind: 'config',
+          message: 'No model is configured. Pick a Gemini model in Sidenote: Open settings.',
+          provider: 'gemini',
+        }),
+      ),
+    ).toEqual({
+      message: 'Sidenote: No model is configured. Pick a Gemini model in Sidenote: Open settings.',
+      offerSetApiKey: false,
+      offerOpenSettings: true,
+    });
+    expect(
+      explainFailureNotice(
+        new LlmError({ kind: 'config', message: 'Claude Code CLI was not found.', provider: 'claude-code' }),
+      )?.offerOpenSettings,
+    ).toBeUndefined();
+    expect(
+      explainFailureNotice(new LlmError({ kind: 'auth', message: 'Authentication failed.', provider: 'grok' })),
+    ).toEqual({
+      message: 'Sidenote could not authenticate with Grok (xAI). Check the API key.',
+      offerSetApiKey: true,
+    });
+  });
+
   it('does not import vscode', () => {
     const source = readFileSync(join(root, 'src/llm/provider.ts'), 'utf8');
     expect(source).not.toMatch(/from ['"]vscode['"]/);
@@ -313,7 +340,7 @@ describe('Explain command failures', () => {
     expect(lastMarginRender()).toBeUndefined();
     expect(captured.at(-1)).toEqual([]);
     expect(lastExplainFailure()).toEqual({
-      message: 'Sidenote could not authenticate with OpenAI. Check the API key.',
+      message: 'Sidenote could not authenticate with ChatGPT (OpenAI). Check the API key.',
       offerSetApiKey: true,
     });
     expect(warnings).toHaveLength(1);
@@ -407,7 +434,7 @@ describe('Explain command failures', () => {
     setTestProvider(timeout);
     await explainFile();
     expect(timeout.calls).toBe(1);
-    expect(lastExplainFailure()?.message).toBe('Sidenote timed out waiting for OpenAI.');
+    expect(lastExplainFailure()?.message).toBe('Sidenote timed out waiting for ChatGPT (OpenAI).');
     expect(lastExplainFailure()?.offerShowLog).toBe(true);
     expect(warnings.at(-1)?.items).toEqual([SHOW_LOG_ACTION]);
     expect(isExplaining()).toBe(false);

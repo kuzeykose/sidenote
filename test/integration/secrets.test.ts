@@ -49,6 +49,8 @@ suite('Sidenote settings and SecretStorage', () => {
       'claude-code',
       'openai',
       'anthropic',
+      'gemini',
+      'grok',
       'openai-compatible',
     ]);
     assert.ok(pkg.contributes.configuration.properties['sidenote.model']);

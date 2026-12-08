@@ -2,6 +2,8 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { PROVIDER_LABELS, getConfig, type ProviderId } from '../config';
 import { createAnthropicProvider } from './anthropic';
 import { createClaudeCodeProvider } from './claudeCode';
+import { createGeminiProvider } from './gemini';
+import { createGrokProvider } from './grok';
 import { createOpenAIProvider } from './openai';
 
 export const LLM_ERROR_KINDS = [
@@ -124,10 +126,13 @@ export const SET_API_KEY_ACTION = 'Set API key';
 
 export const SHOW_LOG_ACTION = 'Show log';
 
+export const OPEN_SETTINGS_ACTION = 'Open settings';
+
 export type ExplainFailureNotice = {
   message: string;
   offerSetApiKey: boolean;
   offerShowLog?: boolean;
+  offerOpenSettings?: boolean;
 };
 
 /**
@@ -174,7 +179,10 @@ export function explainFailureNotice(error: unknown): ExplainFailureNotice | und
       };
     }
     if (error.kind === 'config') {
-      return { message: `Sidenote: ${error.message}`, offerSetApiKey: false };
+      if (error.provider === 'claude-code') {
+        return { message: `Sidenote: ${error.message}`, offerSetApiKey: false };
+      }
+      return { message: `Sidenote: ${error.message}`, offerSetApiKey: false, offerOpenSettings: true };
     }
   }
 
@@ -196,6 +204,8 @@ export function getProvider(deps: LlmProviderDeps = {}): LlmProvider {
   const openai = createOpenAIProvider(deps);
   const anthropic = createAnthropicProvider(deps);
   const claudeCode = createClaudeCodeProvider(deps);
+  const gemini = createGeminiProvider(deps);
+  const grok = createGrokProvider(deps);
   return {
     get id() {
       return getConfig().provider;
@@ -207,6 +217,12 @@ export function getProvider(deps: LlmProviderDeps = {}): LlmProvider {
       }
       if (provider === 'anthropic') {
         return anthropic.send(request);
+      }
+      if (provider === 'gemini') {
+        return gemini.send(request);
+      }
+      if (provider === 'grok') {
+        return grok.send(request);
       }
       return openai.send(request);
     },
@@ -271,6 +287,12 @@ export async function postJson(input: {
   signal?: AbortSignal;
   fetch: FetchLike;
   timeoutMs: number;
+  /**
+   * Maps a non-2xx response the shared rules do not cover (anything but 401 and
+   * 429) to an error kind. Gemini, for example, reports a bad key as 400
+   * `API_KEY_INVALID` or 403. The body is only inspected, never put in a message.
+   */
+  classifyHttpError?: (status: number, body: string) => LlmErrorKind | undefined;
 }): Promise<unknown> {
   const secrets = [input.apiKey];
   const timeoutSignal = AbortSignal.timeout(input.timeoutMs);
@@ -319,6 +341,34 @@ export async function postJson(input: {
 
   const raw = await response.text();
   if (!response.ok) {
+    const classified = input.classifyHttpError?.(response.status, raw);
+    if (classified === 'auth') {
+      throw new LlmError({
+        kind: 'auth',
+        message: 'Authentication failed. Check the API key.',
+        provider: input.provider,
+        status: response.status,
+        secrets,
+      });
+    }
+    if (classified === 'rate_limit') {
+      throw new LlmError({
+        kind: 'rate_limit',
+        message: 'The provider rate-limited this request.',
+        provider: input.provider,
+        status: response.status,
+        secrets,
+      });
+    }
+    if (classified === 'config') {
+      throw new LlmError({
+        kind: 'config',
+        message: `The provider rejected the request (HTTP ${response.status}). Check the model name.`,
+        provider: input.provider,
+        status: response.status,
+        secrets,
+      });
+    }
     throw new LlmError({
       kind: 'http',
       message: `The provider returned HTTP ${response.status}.`,

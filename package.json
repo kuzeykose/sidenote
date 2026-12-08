@@ -21,7 +21,8 @@
     "onCommand:sidenote.explainSelection",
     "onCommand:sidenote.setApiKey",
     "onCommand:sidenote.clearCache",
-    "onCommand:sidenote.showLog"
+    "onCommand:sidenote.showLog",
+    "onCommand:sidenote.openSettings"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -58,6 +59,12 @@
         "command": "sidenote.showLog",
         "title": "Show log",
         "category": "Sidenote"
+      },
+      {
+        "command": "sidenote.openSettings",
+        "title": "Open settings",
+        "category": "Sidenote",
+        "icon": "$(gear)"
       }
     ],
     "menus": {
@@ -97,16 +104,19 @@
       "properties": {
         "sidenote.provider": {
           "type": "string",
-          "enum": ["claude-code", "openai", "anthropic", "openai-compatible"],
+          "enum": ["claude-code", "openai", "anthropic", "gemini", "grok", "openai-compatible"],
           "enumDescriptions": [
             "Claude Code CLI using your Claude subscription (no API key). Default.",
-            "OpenAI API",
+            "ChatGPT models through the OpenAI API",
             "Anthropic API",
+            "Gemini API (Google AI Studio)",
+            "Grok models through the xAI API",
             "Any OpenAI-compatible endpoint, such as Ollama or OpenRouter"
           ],
           "default": "claude-code",
           "order": 1,
-          "description": "LLM provider used to generate sidenote descriptions. Default is Claude Code (your Claude subscription via the local CLI; no API key)."
+          "description": "LLM provider used to generate sidenote descriptions. Default is Claude Code (your Claude subscription via the local CLI; no API key). Run Sidenote: Open settings to pick a provider and model and add a key.",
+          "markdownDescription": "LLM provider used to generate sidenote descriptions. Default is Claude Code (your Claude subscription via the local CLI; no API key). Run [Sidenote: Open settings](command:sidenote.openSettings) to pick a provider and model and add a key."
         },
         "sidenote.model": {
           "type": "string",
@@ -118,8 +128,8 @@
           "type": "string",
           "default": "",
           "order": 3,
-          "description": "Base URL for OpenAI-compatible providers (Ollama, OpenRouter). Ignored when the provider is Claude Code, OpenAI, or Anthropic.",
-          "markdownDescription": "Base URL for **OpenAI-compatible** providers (Ollama, OpenRouter). Ignored when the provider is Claude Code, OpenAI, or Anthropic. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1`."
+          "description": "Base URL for OpenAI-compatible providers (Ollama, OpenRouter). Ignored for every other provider.",
+          "markdownDescription": "Base URL for **OpenAI-compatible** providers (Ollama, OpenRouter). Ignored for every other provider. Examples: `http://localhost:11434/v1`, `https://openrouter.ai/api/v1`."
         },
         "sidenote.claudeCodePath": {
           "type": "string",

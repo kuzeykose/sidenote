@@ -41,7 +41,7 @@ async function sendAnthropic(request: LlmSendRequest, deps: LlmProviderDeps) {
   if (settings.model.length === 0) {
     throw new LlmError({
       kind: 'config',
-      message: 'No model is configured.',
+      message: 'No model is configured. Pick one in Sidenote: Open settings.',
       provider: 'anthropic',
     });
   }
