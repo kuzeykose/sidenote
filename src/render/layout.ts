@@ -24,7 +24,7 @@
  * not be told from its inner blocks'. Bracket-only keeps 8px lanes.
  *
  * `labelMaxLines` is the stage's nominal line count (loading skeletons).
- * Since Dec 7 margin.ts wraps every label over up to 3 of its block's own
+ * Since Dec 7 margin.ts wraps every label over its block's own
  * lines and keeps labels in one lane off each other's lines, because
  * one-line Truncate cut most labels and stacked nested ones.
  *

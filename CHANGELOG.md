@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.15
+
+### Fixed
+
+- **Descriptions cut off with "…".** Margin labels now show their full text. A label wraps over as many of its block's free lines as it needs (no more 3-line limit); when the block has too few, the last line runs past `sidenote.labelWidth`.
+
 ## 0.0.14
 
 ### Added

@@ -36,7 +36,7 @@ const MODE_ITEMS: Array<vscode.QuickPickItem & { mode: SpikeMode }> = [
   },
   {
     label: 'Truncate stage',
-    description: '760px mock pane, one ellipsis line',
+    description: '760px mock pane, one label line',
     mode: 'truncate',
   },
   {

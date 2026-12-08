@@ -138,12 +138,6 @@ export function innermostBlockId(
   return best?.id;
 }
 
-/**
- * Most editor lines one label may wrap over. Labels stay inside their own
- * block's lines, so a short block gets fewer.
- */
-export const MAX_LABEL_LINES = 3;
-
 export function layoutMargin(input: LayoutMarginInput): MarginLayout {
   const explanations = asExplanationMap(input.explanations);
   const explained = explainedExtents(input.blocks, explanations);
@@ -180,7 +174,7 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
       const column = Math.round(block.labelXPx);
       const taken = takenByColumn.get(column) ?? new Set<number>();
       takenByColumn.set(column, taken);
-      const wanted = wrapLabel(description, width, charWidthPx, MAX_LABEL_LINES).length;
+      const wanted = wrapLabel(description, width, charWidthPx, Infinity).length;
       const slot = labelSlot(
         block.startLine,
         block.endLine,

@@ -15,7 +15,6 @@ import {
 import {
   LABEL,
   editorLineHeightPx,
-  ellipsis,
   estimatedCharWidthPx,
   goldenLineHeightRatio,
   labelCharWidthPx,
@@ -31,7 +30,6 @@ export const SPIKE_LAYOUT = {
 export {
   LABEL,
   editorLineHeightPx,
-  ellipsis,
   estimatedCharWidthPx,
   goldenLineHeightRatio,
   visibleCharCount,
