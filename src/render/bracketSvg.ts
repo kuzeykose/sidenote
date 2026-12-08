@@ -1,4 +1,4 @@
-import { LAYOUT, type LayoutStage } from './layout';
+import { LAYOUT, lineOverrunsAnchor, type LayoutStage } from './layout';
 import { LABEL } from './labels';
 
 export type SpikeVisual = 'fresh' | 'loading' | 'stale';
@@ -123,6 +123,11 @@ export function planLineDrawings(
   const models: LineDrawModel[] = [];
   for (const line of [...covered].sort((a, b) => a - b)) {
     const chars = lineChars[line] ?? 0;
+    // A middle line longer than the bar column: the bracket breaks here
+    // instead of jogging right past the text (see `bracketColumnChars`).
+    if (lineOverrunsAnchor(chars, characterWidthPx, anchorPx)) {
+      continue;
+    }
     const lineEndPx = chars * characterWidthPx;
     const covering = layout.blocks.filter(
       (block) => line >= block.startLine && line <= block.endLine,

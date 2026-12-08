@@ -7,6 +7,7 @@
 import {
   computeLayout,
   flattenExtents,
+  lineOverrunsAnchor,
   type BlockExtent,
   type LaidOutBlock,
   type LayoutInput,
@@ -152,6 +153,7 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
     blocks: explained,
   });
   const charWidthPx = labelCharWidthPx(input.characterWidthPx);
+  const blocked = overrunLines(geometry.blocks, input.lineCharCounts, input.characterWidthPx);
 
   // Labels in one lane share an x, so two of them on the same editor line
   // would be drawn on top of each other (a nested block whose middle line
@@ -181,7 +183,7 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
       const taken = takenByLane.get(block.lane) ?? new Set<number>();
       takenByLane.set(block.lane, taken);
       const wanted = wrapLabel(description, width, charWidthPx, MAX_LABEL_LINES).length;
-      const slot = labelSlot(block.startLine, block.endLine, middle, wanted, taken);
+      const slot = labelSlot(block.startLine, block.endLine, middle, wanted, taken, blocked);
       if (slot !== undefined) {
         labelStartLine = slot.start;
         labelLines = wrapLabel(description, width, charWidthPx, slot.count);
@@ -207,8 +209,37 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
 }
 
 /**
+ * Lines too long for the shared bar column (see `bracketColumnChars`). The
+ * renderer draws nothing after them, so no label may go there.
+ */
+function overrunLines(
+  blocks: readonly LaidOutBlock[],
+  lineCharCounts: readonly number[] | undefined,
+  characterWidthPx: number,
+): Set<number> {
+  const blocked = new Set<number>();
+  if (!lineCharCounts || blocks.length === 0) {
+    return blocked;
+  }
+  const anchorPx = Math.min(...blocks.map((block) => block.barXPx));
+  for (const block of blocks) {
+    for (let line = block.startLine; line <= block.endLine; line += 1) {
+      if (lineOverrunsAnchor(lineCharCounts[line] ?? 0, characterWidthPx, anchorPx)) {
+        blocked.add(line);
+      }
+    }
+  }
+  return blocked;
+}
+
+/**
  * Free run of up to `wanted` lines inside [startLine, endLine], as close to
  * the block's middle as possible. Fewer lines when the full run does not fit.
+ *
+ * `taken` holds lines other labels in this lane use. A run with a free line
+ * above and below it wins over one that touches another label, so two
+ * blocks' labels do not read as one paragraph; it may give up one wrapped
+ * line for that. `blocked` lines (too long to draw after) are never used.
  */
 export function labelSlot(
   startLine: number,
@@ -216,25 +247,45 @@ export function labelSlot(
   middle: number,
   wanted: number,
   taken: ReadonlySet<number>,
+  blocked: ReadonlySet<number> = new Set(),
 ): { start: number; count: number } | undefined {
-  for (let count = Math.min(wanted, endLine - startLine + 1); count >= 1; count -= 1) {
-    const ideal = middle - Math.floor((count - 1) / 2);
-    let best: number | undefined;
-    for (let start = startLine; start + count - 1 <= endLine; start += 1) {
-      let free = true;
-      for (let line = start; line < start + count; line += 1) {
-        if (taken.has(line)) {
-          free = false;
-          break;
-        }
+  const most = Math.min(wanted, endLine - startLine + 1);
+  const passes = [
+    { separated: true, least: Math.min(most, 2) },
+    { separated: false, least: 1 },
+  ];
+  for (const { separated, least } of passes) {
+    for (let count = most; count >= least; count -= 1) {
+      const start = closestRun(startLine, endLine, middle, count, taken, blocked, separated);
+      if (start !== undefined) {
+        return { start, count };
       }
-      if (free && (best === undefined || Math.abs(start - ideal) < Math.abs(best - ideal))) {
-        best = start;
-      }
-    }
-    if (best !== undefined) {
-      return { start: best, count };
     }
   }
   return undefined;
+}
+
+function closestRun(
+  startLine: number,
+  endLine: number,
+  middle: number,
+  count: number,
+  taken: ReadonlySet<number>,
+  blocked: ReadonlySet<number>,
+  separated: boolean,
+): number | undefined {
+  const ideal = middle - Math.floor((count - 1) / 2);
+  let best: number | undefined;
+  for (let start = startLine; start + count - 1 <= endLine; start += 1) {
+    let free = !separated || (!taken.has(start - 1) && !taken.has(start + count));
+    for (let line = start; free && line < start + count; line += 1) {
+      if (taken.has(line) || blocked.has(line)) {
+        free = false;
+      }
+    }
+    if (free && (best === undefined || Math.abs(start - ideal) < Math.abs(best - ideal))) {
+      best = start;
+    }
+  }
+  return best;
 }

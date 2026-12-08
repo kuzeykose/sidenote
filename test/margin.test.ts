@@ -9,7 +9,7 @@ import {
   buildLineSvg,
 } from '../src/render/bracketSvg';
 import { MAIN_TF_EXPLANATIONS, SG_TF_EXPLANATIONS } from '../src/render/fixtureExplanations';
-import { LAYOUT } from '../src/render/layout';
+import { LAYOUT, bracketColumnChars } from '../src/render/layout';
 import {
   MAX_LABEL_LINES,
   explainedExtents,
@@ -18,7 +18,7 @@ import {
   layoutMargin,
   type MarginBlock,
 } from '../src/render/margin';
-import { wrapLabel } from '../src/render/labels';
+import { labelCharWidthPx, wrapLabel } from '../src/render/labels';
 
 function expectNoSharedLabelLines(blocks: readonly MarginBlock[]): void {
   const seen = new Map<string, string>();
@@ -37,8 +37,22 @@ describe('labelSlot', () => {
   });
 
   it('moves to the nearest free run when the middle is taken', () => {
-    // Lines 13–14 are two from the ideal start (11); 8–9 would be three.
-    expect(labelSlot(0, 22, 11, 2, new Set([10, 11, 12]))).toEqual({ start: 13, count: 2 });
+    // 13–14 would touch the label on 12, so it leaves a blank line: 14–15.
+    expect(labelSlot(0, 22, 11, 2, new Set([10, 11, 12]))).toEqual({ start: 14, count: 2 });
+  });
+
+  it('leaves a blank line between two labels when the block has room', () => {
+    // A nested child's label sits on 43–44; the parent goes above with a gap.
+    expect(labelSlot(36, 50, 43, 2, new Set([43, 44]))).toEqual({ start: 40, count: 2 });
+  });
+
+  it('touches another label only when there is no other room', () => {
+    expect(labelSlot(4, 6, 4, 2, new Set([6]))).toEqual({ start: 4, count: 2 });
+  });
+
+  it('never uses blocked lines', () => {
+    expect(labelSlot(0, 4, 2, 1, new Set(), new Set([1, 2, 3]))).toEqual({ start: 0, count: 1 });
+    expect(labelSlot(2, 2, 2, 1, new Set(), new Set([2]))).toBeUndefined();
   });
 
   it('uses fewer lines when the block is short or crowded, and none when full', () => {
@@ -334,5 +348,71 @@ describe('active SVG treatment', () => {
     expect(svg).toContain(COLORS.labelActive);
     expect(svg).toContain('font-style="italic"');
     expect(svg).toContain(COLORS.bracketInactive);
+  });
+});
+
+describe('one very long line in a file', () => {
+  // A component whose body holds one ~210-char JSX line (line 6), with a
+  // nested handler (2–4). Before, every bar sat past that line.
+  const lines = [
+    'export const Slider = ({ open }) => {',
+    '  const ref = useRef(null);',
+    '  const onLoad = (event) => {',
+    '    attach(event.currentTarget);',
+    '  };',
+    '  return (',
+    `    <div className="${'x'.repeat(200)}" />`,
+    '  );',
+    '};',
+  ];
+  const lineChars = lines.map((line) => line.length);
+  const blocks = [
+    {
+      id: 'Slider',
+      startLine: 0,
+      endLine: 8,
+      depth: 0,
+      children: [{ id: 'onLoad', startLine: 2, endLine: 4, depth: 1 }],
+    },
+  ];
+  const explanations = {
+    Slider: 'Slide-over that hosts the add-card iframe.',
+    onLoad: 'Wires Escape inside the frame to close the slider.',
+  };
+
+  it('measures the bar column from block first and last lines only', () => {
+    expect(bracketColumnChars(explainedExtents(blocks, explanations), lineChars)).toBe(
+      lines[0]!.length,
+    );
+  });
+
+  it('keeps bars beside the code and breaks the bracket at the long line', () => {
+    const column = bracketColumnChars(explainedExtents(blocks, explanations), lineChars);
+    const layout = layoutMargin({
+      editorWidthPx: 1600,
+      characterWidthPx: CH,
+      longestLineChars: column,
+      lineCharCounts: lineChars,
+      blocks,
+      explanations,
+    });
+    for (const block of layout.blocks) {
+      expect(block.barXPx).toBeLessThan(lineChars[6]! * CH);
+      expect(block.labelStartLine === 6 && block.labelLines.length > 0).toBe(false);
+    }
+    expect(Math.min(...layout.blocks.map((block) => block.barXPx))).toBe(
+      column * CH + LAYOUT.fullGapPx,
+    );
+    const models = planLineDrawings(layout, lineChars, CH, 19, 'fresh', undefined);
+    expect(models.map((model) => model.line)).not.toContain(6);
+    expect(models.map((model) => model.line)).toContain(7);
+    expectNoSharedLabelLines(layout.blocks);
+  });
+});
+
+describe('labelCharWidthPx', () => {
+  it('never assumes label glyphs narrower than the 12px font they are drawn in', () => {
+    expect(labelCharWidthPx(CH * (12 / 14))).toBe(6.2);
+    expect(labelCharWidthPx(CH * (18 / 14))).toBeGreaterThan(6.2);
   });
 });

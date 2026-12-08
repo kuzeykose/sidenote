@@ -168,6 +168,42 @@ export function assumedEditorWidthPx(input: {
   return Math.max(LAYOUT.mockFullEditorWidthPx, needed);
 }
 
+/**
+ * Column the bars are measured from, in characters: the longest first or
+ * last line of any block. Arms are drawn on those lines, so they must fit.
+ *
+ * Middle lines do not count. One long line (a JSX className, a URL) would
+ * otherwise push every bracket in the file far right, stretch every arm
+ * across the editor and push labels off-screen. A middle line longer than
+ * this column gets no bar or label; the bracket resumes on the next line.
+ */
+export function bracketColumnChars(
+  blocks: readonly Pick<BlockExtent, 'startLine' | 'endLine'>[],
+  lineCharCounts: readonly number[],
+): number {
+  let column = 1;
+  for (const block of blocks) {
+    column = Math.max(
+      column,
+      lineChars(lineCharCounts, block.startLine),
+      lineChars(lineCharCounts, block.endLine),
+    );
+  }
+  return column;
+}
+
+/**
+ * True when `line` runs past the bars' anchor column, so nothing can be
+ * drawn after it without shifting off the shared column.
+ */
+export function lineOverrunsAnchor(
+  chars: number,
+  characterWidthPx: number,
+  anchorPx: number,
+): boolean {
+  return chars * characterWidthPx + LAYOUT.armInsetPx > anchorPx;
+}
+
 export function stageForSpace(spacePx: number): LayoutStage {
   if (spacePx >= LAYOUT.fullMinSpacePx) {
     return 'full';

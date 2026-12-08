@@ -90,8 +90,16 @@ export function wrapLabel(
   return lines;
 }
 
+/**
+ * Width per label character used for wrapping. Labels are always drawn at
+ * 12px (bracketSvg), so a smaller editor font must not shrink this: that
+ * packed more text per line than the label box holds and it spilled out.
+ */
 export function labelCharWidthPx(characterWidthPx: number): number {
-  return Math.max(5, LABEL.fontCharWidthPx * (characterWidthPx / LAYOUT.characterWidthPx));
+  return Math.max(
+    LABEL.fontCharWidthPx,
+    LABEL.fontCharWidthPx * (characterWidthPx / LAYOUT.characterWidthPx),
+  );
 }
 
 function lastBreak(text: string, maxChars: number): number {

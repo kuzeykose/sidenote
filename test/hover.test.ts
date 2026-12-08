@@ -224,8 +224,9 @@ describe('renderDecorations hoverMessage', () => {
   });
 
   it('assumes a wide enough pane so long files still draw margin text', async () => {
-    const long = `  ${'x'.repeat(90)}`;
-    const source = ['export function outer() {', long, '  function inner() {', '    return 1;', '  }', '}', ''].join(
+    // The long line is a block's first line, so the bars must clear it.
+    const long = `  function inner() { // ${'x'.repeat(90)}`;
+    const source = ['export function outer() {', '  const a = 1;', long, '    return 1;', '  }', '}', ''].join(
       '\n',
     );
     const blocks = [
