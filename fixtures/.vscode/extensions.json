@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "haskell.haskell",
+    "ocamllabs.ocaml-platform",
+    "jakebecker.elixir-ls",
+    "rust-lang.rust-analyzer",
+    "golang.go",
+    "ms-python.python"
+  ]
+}

@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import * as vscode from 'vscode';
 import { findBlocks, flattenBlocks, type Block } from './blocks/findBlocks';
+import { noBlocksMessage } from './blocks/noBlocksMessage';
 import { COMMANDS } from './commandIds';
 import { hashBlock } from './blocks/hash';
 import { clear, lookup, remove } from './cache/store';
@@ -237,9 +238,7 @@ async function runExplain(
   if (selected.length === 0) {
     if (scope !== 'block') {
       void vscode.window.showInformationMessage(
-        scope === 'selection'
-          ? 'Sidenote: no blocks intersect the selection.'
-          : 'Sidenote: no explainable blocks in this file.',
+        noBlocksMessage(scope, blocks.length, editor.document),
       );
     }
     return undefined;
