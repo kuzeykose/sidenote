@@ -4,6 +4,7 @@ import { hashBlock } from './blocks/hash';
 import { clear, initializeCache, lookup, write } from './cache/store';
 import { lastExplainCommand, lastExplainFailure, registerCommands } from './commands';
 import { registerOutputChannel } from './log';
+import { registerStatusBar, sidenoteStatusBarSnapshot } from './statusBar';
 import {
   CONFIG_SECTION,
   deleteApiKey,
@@ -31,7 +32,7 @@ import {
 } from './render/decorations';
 import { registerHover } from './render/hover';
 import { computeLayout } from './render/layout';
-import { settingsPanelSnapshot } from './settings/panel';
+import { registerSettingsView, settingsPanelSnapshot } from './settings/panel';
 import { getFileState, isExplaining, loadingMessage } from './state';
 
 /** Architecture stubs from #1. Later issues replace these with real wiring. */
@@ -79,6 +80,7 @@ export type SidenoteExtensionApi = {
   isExplaining: typeof isExplaining;
   loadingMessage: typeof loadingMessage;
   getFileState: typeof getFileState;
+  statusBar: typeof sidenoteStatusBarSnapshot;
   settingsPage: typeof settingsPanelSnapshot;
 };
 
@@ -90,6 +92,8 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
   initializeCache(context.workspaceState);
   registerOutputChannel(context);
   registerCommands(context);
+  registerStatusBar(context);
+  registerSettingsView(context);
   registerRenderer(context);
 
   return {
@@ -109,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     isExplaining,
     loadingMessage,
     getFileState,
+    statusBar: sidenoteStatusBarSnapshot,
     settingsPage: settingsPanelSnapshot,
   };
 }

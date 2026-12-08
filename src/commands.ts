@@ -37,7 +37,8 @@ import {
 } from './llm/provider';
 import { resolveClaudeCodeCwd } from './llm/claudeCode';
 import { appendSidenoteLog, showSidenoteLog } from './log';
-import { openSettingsPanel } from './settings/panel';
+import { openSettingsView } from './settings/panel';
+import { refreshSidenoteStatusBar } from './statusBar';
 import {
   clearDecorations,
   marginSessionInput,
@@ -97,9 +98,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
     vscode.commands.registerCommand(COMMANDS.explainBusy, explainBusy),
     vscode.commands.registerCommand(COMMANDS.showLog, () => showSidenoteLog()),
-    vscode.commands.registerCommand(COMMANDS.openSettings, () => {
-      openSettingsPanel(context);
-    }),
+    vscode.commands.registerCommand(COMMANDS.openSettings, () => openSettingsView()),
   );
 }
 
@@ -253,6 +252,7 @@ async function runExplain(
   }
 
   beginExplain(fileKey, fileName, paths, { merge: true });
+  refreshSidenoteStatusBar();
   void setExplainingContext(true);
   if (showLoading) {
     renderDecorations(editor, {
@@ -419,8 +419,8 @@ function notifyExplainFailure(notice: ExplainFailureNotice): void {
     if (choice === SHOW_LOG_ACTION) {
       showSidenoteLog();
     }
-    if (choice === OPEN_SETTINGS_ACTION && extensionContext) {
-      openSettingsPanel(extensionContext);
+    if (choice === OPEN_SETTINGS_ACTION) {
+      void openSettingsView();
     }
   });
 }
@@ -559,7 +559,9 @@ function isFileVisible(uri: string): boolean {
 }
 
 async function setExplainingContext(value: boolean): Promise<void> {
+  refreshSidenoteStatusBar();
   await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
+  refreshSidenoteStatusBar();
 }
 
 function fileNameOf(document: vscode.TextDocument): string {

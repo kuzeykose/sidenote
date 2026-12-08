@@ -30,6 +30,7 @@ type SidenoteExtensionApi = {
   lastMarginRender: () => RenderDecorationsResult | undefined;
   lastExplain: () => ExplainCommandResult | undefined;
   setTestProvider: (provider: LlmProvider | undefined) => void;
+  statusBar: () => { visible: boolean; text: string; tooltip: string; command: string } | undefined;
 };
 
 type FakeProvider = LlmProvider & { calls: number };
@@ -100,7 +101,7 @@ suite('Explain commands (real host)', () => {
     api.setTestProvider(undefined);
   });
 
-  test('registers Explain commands, context menus, and the title button', async () => {
+  test('registers Explain commands, context menus, and a status bar item', async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('sidenote.explainFile'));
     assert.ok(commands.includes('sidenote.explainSelection'));
@@ -138,6 +139,13 @@ suite('Explain commands (real host)', () => {
       ),
     );
 
+    const editor = await openFixture('terraform', 'main.tf');
+    assert.ok(editor);
+    const status = api.statusBar();
+    assert.ok(status);
+    assert.equal(status.visible, true);
+    assert.match(status.text, /Sidenote/);
+    assert.equal(status.command, 'sidenote.explainFile');
   });
 
   test('opening, typing, and moving the caret do not call the provider', async () => {

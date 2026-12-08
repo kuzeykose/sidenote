@@ -38,7 +38,7 @@ export type CachedDescription = {
  * *inside* this object, not top-level Memento keys, so `clear` is one
  * `update` and we never iterate unrelated workspaceState entries.
  */
-export const CACHE_STATE_KEY = 'sidenote.descriptions';
+export const CACHE_STATE_KEY = "sidenote.descriptions";
 
 let boundState: WorkspaceStateLike | undefined;
 
@@ -48,19 +48,28 @@ export function initializeCache(workspaceState: WorkspaceStateLike): void {
 
 function requireState(): WorkspaceStateLike {
   if (!boundState) {
-    throw new Error('Sidenote cache is not initialized. Call initializeCache() from activate().');
+    throw new Error(
+      "Sidenote cache is not initialized. Call initializeCache() from activate().",
+    );
   }
   return boundState;
 }
 
 function readMap(state: WorkspaceStateLike): Record<string, CachedDescription> {
   const value = state.get<unknown>(CACHE_STATE_KEY);
-  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
     return {};
   }
 
   const map: Record<string, CachedDescription> = {};
-  for (const [hash, description] of Object.entries(value as Record<string, unknown>)) {
+  for (const [hash, description] of Object.entries(
+    value as Record<string, unknown>,
+  )) {
     const parsed = parseDescription(description);
     if (parsed !== undefined) {
       map[hash] = parsed;
@@ -76,18 +85,18 @@ function readMap(state: WorkspaceStateLike): Record<string, CachedDescription> {
  * Unreadable values are a miss.
  */
 function parseDescription(value: unknown): CachedDescription | undefined {
-  if (typeof value === 'string') {
-    return { label: value, detail: '' };
+  if (typeof value === "string") {
+    return { label: value, detail: "" };
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
 
   const record = value as Record<string, unknown>;
   const label =
-    typeof record.label === 'string'
+    typeof record.label === "string"
       ? record.label
-      : typeof record.summary === 'string'
+      : typeof record.summary === "string"
         ? record.summary
         : undefined;
   if (label === undefined) {
@@ -95,7 +104,7 @@ function parseDescription(value: unknown): CachedDescription | undefined {
   }
   return {
     label,
-    detail: typeof record.detail === 'string' ? record.detail : '',
+    detail: typeof record.detail === "string" ? record.detail : "",
   };
 }
 
@@ -148,6 +157,8 @@ export async function remove(
  * Remove every cached description in this workspace. Does not touch
  * stored API keys or settings.
  */
-export async function clear(state: WorkspaceStateLike = requireState()): Promise<void> {
+export async function clear(
+  state: WorkspaceStateLike = requireState(),
+): Promise<void> {
   await state.update(CACHE_STATE_KEY, undefined);
 }

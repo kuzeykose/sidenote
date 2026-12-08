@@ -43,6 +43,7 @@ const architectureFiles = [
   'src/render/hover.ts',
   'src/state.ts',
   'src/config.ts',
+  'src/statusBar.ts',
   'src/log.ts',
   'src/commandIds.ts',
   'package.json',
@@ -95,6 +96,9 @@ describe('scaffold', () => {
       contributes: {
         commands: { command: string }[];
         menus: { 'editor/title': Array<{ command: string }> };
+        configurationDefaults: Record<string, unknown>;
+        viewsContainers: { activitybar: Array<{ id: string; title: string; icon: string }> };
+        views: Record<string, Array<{ id: string }>>;
       };
     };
 
@@ -115,5 +119,18 @@ describe('scaffold', () => {
     expect(
       pkg.contributes.menus['editor/title'].some((item) => item.command === 'sidenote.explainFile'),
     ).toBe(true);
+    // Settings live in the Sidenote sidebar, not as a second gear beside Cursor's.
+    expect(
+      pkg.contributes.menus['editor/title'].some((item) => item.command === 'sidenote.openSettings'),
+    ).toBe(false);
+    expect(pkg.contributes.viewsContainers.activitybar).toEqual([
+      { id: 'sidenote', title: 'Sidenote', icon: 'media/sidenote.svg' },
+    ]);
+    expect(pkg.contributes.views.sidenote.map((view) => view.id)).toEqual(['sidenote.settingsView']);
+    // Cursor hides extension editor-title actions unless they are pinned.
+    expect(pkg.contributes.configurationDefaults['cursor.general.pinnedTitleActions']).toEqual([
+      'sidenote.explainFile',
+      'sidenote.explainBusy',
+    ]);
   });
 });

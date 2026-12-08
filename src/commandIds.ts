@@ -1,4 +1,4 @@
-/** Command ids shared by `package.json`, and commands. */
+/** Command ids shared by `package.json`, commands, and the status bar. */
 export const COMMANDS = {
   explainFile: 'sidenote.explainFile',
   explainSelection: 'sidenote.explainSelection',

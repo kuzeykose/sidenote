@@ -19,18 +19,30 @@ import {
   type SettingsPageState,
 } from './model';
 
-const VIEW_TYPE = 'sidenote.settings';
+/** View id in `package.json` (`contributes.views.sidenote`). */
+export const SETTINGS_VIEW_ID = 'sidenote.settingsView';
 
-let current: SettingsPanel | undefined;
+let current: SettingsView | undefined;
 
-/** Opens the settings page, or focuses it if it is already open. */
-export function openSettingsPanel(context: vscode.ExtensionContext): SettingsPanel {
-  if (current) {
-    current.reveal();
-    return current;
-  }
-  current = new SettingsPanel(context);
-  return current;
+/** Registers the settings page as a view in Sidenote's sidebar container. */
+export function registerSettingsView(context: vscode.ExtensionContext): void {
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      SETTINGS_VIEW_ID,
+      {
+        resolveWebviewView(view) {
+          current?.dispose();
+          current = new SettingsView(context, view);
+        },
+      },
+      { webviewOptions: { retainContextWhenHidden: false } },
+    ),
+  );
+}
+
+/** Shows the Sidenote sidebar with the settings page, or focuses it if it is already open. */
+export async function openSettingsView(): Promise<void> {
+  await vscode.commands.executeCommand(`${SETTINGS_VIEW_ID}.focus`);
 }
 
 /** Test hook: the state last sent to the page. */
@@ -38,24 +50,22 @@ export function settingsPanelSnapshot(): SettingsPageState | undefined {
   return current?.lastState;
 }
 
-export class SettingsPanel {
-  readonly panel: vscode.WebviewPanel;
+class SettingsView {
   lastState: SettingsPageState | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly context: vscode.ExtensionContext) {
-    this.panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Sidenote settings', vscode.ViewColumn.Active, {
-      enableScripts: true,
-      localResourceRoots: [],
-      retainContextWhenHidden: false,
-    });
-    this.panel.webview.html = renderSettingsHtml({
-      cspSource: this.panel.webview.cspSource,
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly view: vscode.WebviewView,
+  ) {
+    view.webview.options = { enableScripts: true, localResourceRoots: [] };
+    view.webview.html = renderSettingsHtml({
+      cspSource: view.webview.cspSource,
       nonce: createNonce(),
     });
 
     this.disposables.push(
-      this.panel.webview.onDidReceiveMessage((raw: unknown) => {
+      view.webview.onDidReceiveMessage((raw: unknown) => {
         void this.handle(parseSettingsPageMessage(raw));
       }),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -68,12 +78,8 @@ export class SettingsPanel {
           void this.pushState();
         }
       }),
+      view.onDidDispose(() => this.dispose()),
     );
-    this.panel.onDidDispose(() => this.dispose(), undefined, this.disposables);
-  }
-
-  reveal(): void {
-    this.panel.reveal(vscode.ViewColumn.Active);
   }
 
   private async handle(message: SettingsPageMessage | undefined): Promise<void> {
@@ -137,14 +143,14 @@ export class SettingsPanel {
     }
     const state = buildSettingsPageState({ settings: getConfig(), storedKeys: stored });
     this.lastState = state;
-    await this.panel.webview.postMessage({ type: 'state', state });
+    await this.view.webview.postMessage({ type: 'state', state });
   }
 
   private notice(text: string, level: 'info' | 'error' = 'info'): void {
-    void this.panel.webview.postMessage({ type: 'notice', text, level });
+    void this.view.webview.postMessage({ type: 'notice', text, level });
   }
 
-  private dispose(): void {
+  dispose(): void {
     if (current === this) {
       current = undefined;
     }

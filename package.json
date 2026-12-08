@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "publisher": "kuzeykose",
   "private": true,
   "repository": {
@@ -22,7 +22,8 @@
     "onCommand:sidenote.setApiKey",
     "onCommand:sidenote.clearCache",
     "onCommand:sidenote.showLog",
-    "onCommand:sidenote.openSettings"
+    "onCommand:sidenote.openSettings",
+    "onView:sidenote.settingsView"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -99,12 +100,43 @@
         }
       ]
     },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sidenote",
+          "title": "Sidenote",
+          "icon": "media/sidenote.svg"
+        }
+      ]
+    },
+    "views": {
+      "sidenote": [
+        {
+          "type": "webview",
+          "id": "sidenote.settingsView",
+          "name": "Settings"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "cursor.general.pinnedTitleActions": [
+        "sidenote.explainFile",
+        "sidenote.explainBusy"
+      ]
+    },
     "configuration": {
       "title": "Sidenote",
       "properties": {
         "sidenote.provider": {
           "type": "string",
-          "enum": ["claude-code", "openai", "anthropic", "gemini", "grok", "openai-compatible"],
+          "enum": [
+            "claude-code",
+            "openai",
+            "anthropic",
+            "gemini",
+            "grok",
+            "openai-compatible"
+          ],
           "enumDescriptions": [
             "Claude Code CLI using your Claude subscription (no API key). Default.",
             "ChatGPT models through the OpenAI API",

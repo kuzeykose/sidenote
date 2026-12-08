@@ -15,9 +15,8 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sidenote settings</title>
 <style nonce="${nonce}">
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); padding: 0 24px 32px; max-width: 720px; }
-  h1 { font-size: 1.5em; font-weight: 600; margin: 20px 0 4px; }
-  h2 { font-size: 1.1em; font-weight: 600; margin: 28px 0 8px; }
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); padding: 0 12px 24px; max-width: 720px; }
+  h2 { font-size: 1em; font-weight: 600; margin: 20px 0 6px; }
   p.lead, .hint { color: var(--vscode-descriptionForeground); }
   .hint { font-size: 0.92em; margin: 6px 0 0; }
   .status { margin-top: 16px; padding: 10px 12px; border-left: 3px solid var(--vscode-charts-green, #3fb950); background: var(--vscode-textBlockQuote-background); }
@@ -34,20 +33,19 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
   input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 5px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; font: inherit; }
   input[type=number] { width: 120px; }
   input:focus { outline: 1px solid var(--vscode-focusBorder); }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row input { flex: 1; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row input { flex: 1 1 100%; }
   button { padding: 5px 14px; border: none; border-radius: 2px; font: inherit; cursor: pointer; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   button:hover { background: var(--vscode-button-hoverBackground); }
   button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-  .actions { margin-top: 28px; display: flex; gap: 12px; align-items: center; }
+  .actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .notice { color: var(--vscode-descriptionForeground); }
   .notice.error { color: var(--vscode-errorForeground); }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<h1>Sidenote settings</h1>
 <p class="lead">Choose which model writes the sidenotes. Keys are kept in your editor's secure storage on this machine, never in settings.json.</p>
 <div id="status" class="status" role="status"></div>
 

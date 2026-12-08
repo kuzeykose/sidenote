@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.0.9
+
+### Fixed
+
+- **No Explain button in Cursor.** 0.0.8 removed the **$(sparkle) Sidenote** status bar item, and Cursor hides the editor title sparkle, so there was no button left. The status bar item is back; it shows **Explaining…** while a request runs.
+- **Sparkle missing from Cursor's editor title bar.** Cursor hides extension title actions unless they are in `cursor.general.pinnedTitleActions`. Sidenote now sets that setting's default (`configurationDefaults`) to pin **Explain this file**. If you set that setting yourself, add `sidenote.explainFile` to your list.
+- **Sidenote in the sidebar.** Sidenote has its own icon in the activity bar / sidebar view list, and the settings page now lives there. **Sidenote: Open settings** and the **Open settings** button on warnings open that view instead of an editor tab.
 
 ### Added
 
