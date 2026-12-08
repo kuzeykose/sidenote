@@ -1,8 +1,8 @@
 {
   "name": "sidenote",
-  "displayName": "Sidenote – AI Code Notes",
+  "displayName": "Sidenote – AI Code Descriptions",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "publisher": "kuzeykose",
   "license": "MIT",
   "icon": "media/icon.png",

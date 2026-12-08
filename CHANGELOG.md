@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.12
+
+- Renamed the listing to **Sidenote – AI Code Descriptions**.
+- New icon with transparent corners.
+
 ## 0.0.11
 
 First release on the Visual Studio Marketplace and Open VSX, as **Sidenote – AI Code Notes**. The plain name "Sidenote" is already used by another Marketplace extension; the extension ID stays `kuzeykose.sidenote`. The listing links to https://kuzeykose.com/sidenote.
