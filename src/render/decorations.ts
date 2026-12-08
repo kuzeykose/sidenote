@@ -19,7 +19,7 @@ import {
   REGENERATE_COMMAND,
   buildHoverMarkdown,
 } from './hover';
-import { assumedEditorWidthPx, bracketColumnChars, type LayoutStage } from './layout';
+import { assumedEditorWidthPx, type LayoutStage } from './layout';
 import {
   editorLineHeightPx,
   estimatedCharWidthPx,
@@ -27,7 +27,6 @@ import {
 } from './labels';
 import {
   asExplanationMap,
-  explainedExtents,
   innermostBlockId,
   layoutMargin,
   type BlockExplanation,
@@ -326,8 +325,7 @@ function drawMargin(editor: vscode.TextEditor, input: RenderDecorationsInput): R
   const characterWidthPx = input.characterWidthPx ?? metrics.characterWidthPx;
   const lineChars = metrics.lineChars;
   const longestLineChars =
-    input.longestLineChars ??
-    bracketColumnChars(explainedExtents(input.blocks, input.explanations), lineChars);
+    input.longestLineChars ?? Math.max(1, ...lineChars, 0);
   const editorWidthPx =
     input.editorWidthPx ??
     assumedEditorWidthPx({

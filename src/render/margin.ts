@@ -7,7 +7,6 @@
 import {
   computeLayout,
   flattenExtents,
-  lineOverrunsAnchor,
   type BlockExtent,
   type LaidOutBlock,
   type LayoutInput,
@@ -153,7 +152,6 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
     blocks: explained,
   });
   const charWidthPx = labelCharWidthPx(input.characterWidthPx);
-  const blocked = overrunLines(geometry.blocks, input.lineCharCounts, input.characterWidthPx);
 
   // Labels with the same x (one Full lane, or the shared Truncate label
   // column) would be drawn on top of each other on the same editor line.
@@ -189,7 +187,6 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
         middle,
         wanted,
         taken,
-        blocked,
         innerBlockLines(block, geometry.blocks),
       );
       if (slot !== undefined) {
@@ -241,38 +238,13 @@ function innerBlockLines(
 }
 
 /**
- * Lines too long for the shared bar column (see `bracketColumnChars`). The
- * renderer draws nothing after them, so no label may go there.
- */
-function overrunLines(
-  blocks: readonly LaidOutBlock[],
-  lineCharCounts: readonly number[] | undefined,
-  characterWidthPx: number,
-): Set<number> {
-  const blocked = new Set<number>();
-  if (!lineCharCounts || blocks.length === 0) {
-    return blocked;
-  }
-  const anchorPx = Math.min(...blocks.map((block) => block.barXPx));
-  for (const block of blocks) {
-    for (let line = block.startLine; line <= block.endLine; line += 1) {
-      if (lineOverrunsAnchor(lineCharCounts[line] ?? 0, characterWidthPx, anchorPx)) {
-        blocked.add(line);
-      }
-    }
-  }
-  return blocked;
-}
-
-/**
  * Free run of up to `wanted` lines inside [startLine, endLine], as close to
  * the block's middle as possible. Fewer lines when the full run does not fit.
  *
  * `taken` holds lines other labels in this column use. A run with a free
  * line above and below it wins over one that touches another label, so two
  * blocks' labels do not read as one paragraph; it may give up one wrapped
- * line for that. `blocked` lines (too long to draw after) are never used.
- * `inner` lines belong to a nested block; the label avoids them when the
+ * line for that. `inner` lines belong to a nested block; the label avoids them when the
  * block has room elsewhere, so it is read as this block's, not the inner one's.
  */
 export function labelSlot(
@@ -281,7 +253,6 @@ export function labelSlot(
   middle: number,
   wanted: number,
   taken: ReadonlySet<number>,
-  blocked: ReadonlySet<number> = new Set(),
   inner: ReadonlySet<number> = new Set(),
 ): { start: number; count: number } | undefined {
   const most = Math.min(wanted, endLine - startLine + 1);
@@ -295,7 +266,7 @@ export function labelSlot(
   ];
   for (const { separated, avoid, least } of passes) {
     for (let count = most; count >= least; count -= 1) {
-      const start = closestRun(startLine, endLine, middle, count, taken, blocked, avoid, separated);
+      const start = closestRun(startLine, endLine, middle, count, taken, avoid, separated);
       if (start !== undefined) {
         return { start, count };
       }
@@ -310,7 +281,6 @@ function closestRun(
   middle: number,
   count: number,
   taken: ReadonlySet<number>,
-  blocked: ReadonlySet<number>,
   avoid: ReadonlySet<number>,
   separated: boolean,
 ): number | undefined {
@@ -319,7 +289,7 @@ function closestRun(
   for (let start = startLine; start + count - 1 <= endLine; start += 1) {
     let free = !separated || (!taken.has(start - 1) && !taken.has(start + count));
     for (let line = start; free && line < start + count; line += 1) {
-      if (taken.has(line) || blocked.has(line) || avoid.has(line)) {
+      if (taken.has(line) || avoid.has(line)) {
         free = false;
       }
     }

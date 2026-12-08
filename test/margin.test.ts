@@ -9,7 +9,7 @@ import {
   buildLineSvg,
 } from '../src/render/bracketSvg';
 import { MAIN_TF_EXPLANATIONS, SG_TF_EXPLANATIONS } from '../src/render/fixtureExplanations';
-import { LAYOUT, bracketColumnChars } from '../src/render/layout';
+import { LAYOUT } from '../src/render/layout';
 import {
   MAX_LABEL_LINES,
   explainedExtents,
@@ -48,11 +48,6 @@ describe('labelSlot', () => {
 
   it('touches another label only when there is no other room', () => {
     expect(labelSlot(4, 6, 4, 2, new Set([6]))).toEqual({ start: 4, count: 2 });
-  });
-
-  it('never uses blocked lines', () => {
-    expect(labelSlot(0, 4, 2, 1, new Set(), new Set([1, 2, 3]))).toEqual({ start: 0, count: 1 });
-    expect(labelSlot(2, 2, 2, 1, new Set(), new Set([2]))).toBeUndefined();
   });
 
   it('uses fewer lines when the block is short or crowded, and none when full', () => {
@@ -387,65 +382,6 @@ describe('active SVG treatment', () => {
     expect(svg).toContain(COLORS.labelActive);
     expect(svg).toContain('font-style="italic"');
     expect(svg).toContain(COLORS.bracketInactive);
-  });
-});
-
-describe('one very long line in a file', () => {
-  // A component whose body holds one ~210-char JSX line (line 6), with a
-  // nested handler (2–4). Before, every bar sat past that line.
-  const lines = [
-    'export const Slider = ({ open }) => {',
-    '  const ref = useRef(null);',
-    '  const onLoad = (event) => {',
-    '    attach(event.currentTarget);',
-    '  };',
-    '  return (',
-    `    <div className="${'x'.repeat(200)}" />`,
-    '  );',
-    '};',
-  ];
-  const lineChars = lines.map((line) => line.length);
-  const blocks = [
-    {
-      id: 'Slider',
-      startLine: 0,
-      endLine: 8,
-      depth: 0,
-      children: [{ id: 'onLoad', startLine: 2, endLine: 4, depth: 1 }],
-    },
-  ];
-  const explanations = {
-    Slider: 'Slide-over that hosts the add-card iframe.',
-    onLoad: 'Wires Escape inside the frame to close the slider.',
-  };
-
-  it('measures the bar column from block first and last lines only', () => {
-    expect(bracketColumnChars(explainedExtents(blocks, explanations), lineChars)).toBe(
-      lines[0]!.length,
-    );
-  });
-
-  it('keeps bars beside the code and breaks the bracket at the long line', () => {
-    const column = bracketColumnChars(explainedExtents(blocks, explanations), lineChars);
-    const layout = layoutMargin({
-      editorWidthPx: 1600,
-      characterWidthPx: CH,
-      longestLineChars: column,
-      lineCharCounts: lineChars,
-      blocks,
-      explanations,
-    });
-    for (const block of layout.blocks) {
-      expect(block.barXPx).toBeLessThan(lineChars[6]! * CH);
-      expect(block.labelStartLine === 6 && block.labelLines.length > 0).toBe(false);
-    }
-    expect(Math.min(...layout.blocks.map((block) => block.barXPx))).toBe(
-      column * CH + LAYOUT.fullGapPx,
-    );
-    const models = planLineDrawings(layout, lineChars, CH, 19, 'fresh', undefined);
-    expect(models.map((model) => model.line)).not.toContain(6);
-    expect(models.map((model) => model.line)).toContain(7);
-    expectNoSharedLabelLines(layout.blocks);
   });
 });
 
