@@ -4,6 +4,26 @@
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
   "version": "0.0.10",
   "publisher": "kuzeykose",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1F2430",
+    "theme": "dark"
+  },
+  "keywords": [
+    "explain",
+    "code explanation",
+    "annotations",
+    "margin notes",
+    "ai",
+    "llm",
+    "claude",
+    "terraform"
+  ],
+  "homepage": "https://github.com/kuzeykose/sidenote#readme",
+  "bugs": {
+    "url": "https://github.com/kuzeykose/sidenote/issues"
+  },
   "private": true,
   "repository": {
     "type": "git",

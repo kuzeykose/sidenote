@@ -6,13 +6,9 @@ It only explains when you ask. Opening a file, typing, moving the caret, hoverin
 
 ## Install
 
-**From this repo (Extension Development Host)**
+In VS Code or Cursor, open **Extensions**, search for **Sidenote** (publisher `kuzeykose`), and install it. VS Code installs from the Visual Studio Marketplace; Cursor and other VS Code forks install from Open VSX.
 
-```bash
-npm install
-```
-
-Press **F5** (`Run Extension`). A second window opens with Sidenote loaded.
+Then open a file and click the Sidenote button at the top right of the editor, or run **Sidenote: Add sidenotes to this file** from the Command Palette. The default provider is Claude Code, so you need the `claude` CLI signed in (see Providers); to use another model, open the Sidenote sidebar and click **Settings**.
 
 **From a `.vsix`**
 
@@ -21,7 +17,9 @@ npm install
 npm run vsix
 ```
 
-In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-0.0.4.vsix`.
+In VS Code or Cursor: **Install from VSIX…** and pick the generated `sidenote-<version>.vsix`.
+
+To run it from source, see Develop.
 
 ## Providers
 

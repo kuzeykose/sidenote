@@ -2,6 +2,8 @@
 
 ## 0.0.10
 
+First release on the Visual Studio Marketplace and Open VSX. Sidenote is now MIT licensed and has a marketplace icon.
+
 ### Changed
 
 - **The Sidenote sidebar is now an Overview.** It shows whether Explain is ready (provider and model, or what is missing), the active file's blocks with their sidenote labels and line numbers (click one to jump to it), which blocks are explained, outdated or not explained yet, how many descriptions are cached, and the last Explain error. Buttons: **Explain this file**, **Settings**, **Clear cache**, **Show log**. It reads only the cache and never calls a provider.
