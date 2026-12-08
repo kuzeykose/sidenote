@@ -111,7 +111,7 @@ suite('Explain commands (real host)', () => {
     const pkg = vscode.extensions.getExtension('kuzeykose.sidenote')?.packageJSON as {
       activationEvents: string[];
       contributes: {
-        commands: Array<{ command: string; title: string; icon?: string }>;
+        commands: Array<{ command: string; title: string; icon?: string | { light: string; dark: string } }>;
         menus: {
           'editor/title': Array<{ command: string; when?: string }>;
           'editor/context': Array<{ command: string; when?: string }>;
@@ -119,8 +119,13 @@ suite('Explain commands (real host)', () => {
       };
     };
     const explain = pkg.contributes.commands.find((command) => command.command === 'sidenote.explainFile');
-    assert.equal(explain?.title, 'Explain this file');
-    assert.equal(explain?.icon, '$(sparkle)');
+    assert.equal(explain?.title, 'Add sidenotes to this file');
+    // Same mark as the Sidenote sidebar icon, with light/dark files because
+    // title-bar SVGs are drawn as images and ignore currentColor.
+    assert.deepEqual(explain?.icon, {
+      light: 'media/sidenote-light.svg',
+      dark: 'media/sidenote-dark.svg',
+    });
     assert.ok(pkg.activationEvents.includes('onStartupFinished'));
     assert.ok(
       pkg.contributes.menus['editor/title'].some((item) => item.command === 'sidenote.explainFile'),

@@ -32,7 +32,8 @@ import {
 } from './render/decorations';
 import { registerHover } from './render/hover';
 import { computeLayout } from './render/layout';
-import { registerSettingsView, settingsPanelSnapshot } from './settings/panel';
+import { overviewSnapshot, refreshOverview, registerOverviewView } from './overview/view';
+import { settingsPanelSnapshot } from './settings/panel';
 import { getFileState, isExplaining, loadingMessage } from './state';
 
 /** Architecture stubs from #1. Later issues replace these with real wiring. */
@@ -82,6 +83,8 @@ export type SidenoteExtensionApi = {
   getFileState: typeof getFileState;
   statusBar: typeof sidenoteStatusBarSnapshot;
   settingsPage: typeof settingsPanelSnapshot;
+  overview: typeof overviewSnapshot;
+  refreshOverview: typeof refreshOverview;
 };
 
 export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi {
@@ -93,7 +96,7 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
   registerOutputChannel(context);
   registerCommands(context);
   registerStatusBar(context);
-  registerSettingsView(context);
+  registerOverviewView(context);
   registerRenderer(context);
 
   return {
@@ -115,6 +118,8 @@ export function activate(context: vscode.ExtensionContext): SidenoteExtensionApi
     getFileState,
     statusBar: sidenoteStatusBarSnapshot,
     settingsPage: settingsPanelSnapshot,
+    overview: overviewSnapshot,
+    refreshOverview,
   };
 }
 

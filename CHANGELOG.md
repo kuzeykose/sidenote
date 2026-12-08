@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.0.10
+
+### Changed
+
+- **The Sidenote sidebar is now an Overview.** It shows whether Explain is ready (provider and model, or what is missing), the active file's blocks with their sidenote labels and line numbers (click one to jump to it), which blocks are explained, outdated or not explained yet, how many descriptions are cached, and the last Explain error. Buttons: **Explain this file**, **Settings**, **Clear cache**, **Show log**. It reads only the cache and never calls a provider.
+- **"Explain this file" is now "Add sidenotes to this file"** in the title-bar hover, Command Palette, context menu, status bar tooltip and Overview. While it runs, the buttons say **Adding sidenotes…**. The command id (`sidenote.explainFile`) is unchanged, so keybindings and `cursor.general.pinnedTitleActions` keep working.
+- **Explain button uses the Sidenote icon.** The editor title-bar button now shows the same mark as the Sidenote sidebar instead of a generic sparkle, with light and dark variants. The status bar item keeps `$(sparkle) Sidenote`, since the status bar only shows built-in icons.
+- **Settings open in an editor tab again**, from the Overview's **Settings** button, **Sidenote: Open settings**, or **Open settings** on a warning.
+
+### Fixed
+
+- **Cut-off sidenote labels.** When a file had nested blocks, every label was cut to one line of about 34 characters. Labels now wrap over up to three lines inside their own block and are only cut if they still do not fit; the hover still has the full text.
+- **Overlapping labels.** A nested block whose middle line matched its parent's drew both labels on the same line. Labels in the same column now never share a line: inner blocks are placed first and outer labels move to the nearest free lines of their block.
+- The settings page no longer logs "Webview is disposed" when it is closed while it is loading a key.
+
 ## 0.0.9
 
 ### Fixed

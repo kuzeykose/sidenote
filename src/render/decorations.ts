@@ -416,9 +416,11 @@ function withLoadingLabels(layout: MarginLayout): MarginLayout {
     layout.labelMaxLines === 2 ? ['', ''] : layout.labelMaxLines === 1 ? [''] : [];
   return {
     ...layout,
+    // Only the lines layoutMargin placed for this block, so skeleton bars
+    // never land on a line another label uses.
     blocks: layout.blocks.map((block) => ({
       ...block,
-      labelLines: lines,
+      labelLines: lines.slice(0, block.labelLines.length),
     })),
   };
 }

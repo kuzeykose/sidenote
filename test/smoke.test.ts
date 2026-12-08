@@ -126,7 +126,7 @@ describe('scaffold', () => {
     expect(pkg.contributes.viewsContainers.activitybar).toEqual([
       { id: 'sidenote', title: 'Sidenote', icon: 'media/sidenote.svg' },
     ]);
-    expect(pkg.contributes.views.sidenote.map((view) => view.id)).toEqual(['sidenote.settingsView']);
+    expect(pkg.contributes.views.sidenote.map((view) => view.id)).toEqual(['sidenote.overview']);
     // Cursor hides extension editor-title actions unless they are pinned.
     expect(pkg.contributes.configurationDefaults['cursor.general.pinnedTitleActions']).toEqual([
       'sidenote.explainFile',

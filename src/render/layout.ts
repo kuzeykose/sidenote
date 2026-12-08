@@ -8,7 +8,7 @@
  * | Stage         | When                    | Geometry                                      |
  * | ------------- | ----------------------- | --------------------------------------------- |
  * | Full          | space ≥ 250px           | 36px gap; labels 200–280px (2 lines)          |
- * | Truncate      | 155px ≤ space < 250px   | 36px gap; labels shrink, 104px min (1 line)   |
+ * | Truncate      | 155px ≤ space < 250px   | 36px gap; labels shrink, 104px min            |
  * | Bracket-only  | space < 155px           | no labels; 16px gap, or bar at right − 20px   |
  *
  * Nested Full: innermost bar 36px after the longest line, 200px inner
@@ -17,8 +17,13 @@
  * Nested Full needs gap + inner lane(s) + outer label (36+200+236px for
  * two lanes) and does not fit the 830px mock (~251px space). Decision
  * (Kuzey, Dec 4): when nested Full does not fit, fall back to Truncate
- * (one-line labels, a single shared lane) instead of drawing every Full
- * lane past the pane. Bracket-only still uses compact 8px nested lanes.
+ * (a single shared lane) instead of drawing every Full lane past the pane.
+ * Bracket-only still uses compact 8px nested lanes.
+ *
+ * `labelMaxLines` is the stage's nominal line count (loading skeletons).
+ * Since Dec 7 margin.ts wraps every label over up to 3 of its block's own
+ * lines and keeps labels in one lane off each other's lines, because
+ * one-line Truncate cut most labels and stacked nested ones.
  *
  * Character width and gutter are inputs so a real editor font can be
  * passed in later. This module does not measure the editor.

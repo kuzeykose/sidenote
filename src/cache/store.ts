@@ -153,6 +153,11 @@ export async function remove(
   await state.update(CACHE_STATE_KEY, next);
 }
 
+/** How many descriptions are cached in this workspace. */
+export function count(state: WorkspaceStateLike = requireState()): number {
+  return Object.keys(readMap(state)).length;
+}
+
 /**
  * Remove every cached description in this workspace. Does not touch
  * stored API keys or settings.

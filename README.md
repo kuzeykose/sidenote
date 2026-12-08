@@ -60,14 +60,16 @@ Nothing in this list runs on its own.
 
 | Command | What it does |
 | --- | --- |
-| **Sidenote: Explain this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Same action as the **$(sparkle) Sidenote** status bar item on the right, the sparkle button at the top right of the editor (tab bar, when the host shows it), and **Sidenote: Explain this file** on the editor context menu. |
+| **Sidenote: Add sidenotes to this file** | Find explainable blocks in the active editor, describe the uncached ones in one provider call, cache `{label, detail}`, and draw Layout A. Same action as the **$(sparkle) Sidenote** status bar item on the right, the Sidenote button (the same icon as the Sidenote sidebar) at the top right of the editor (tab bar, when the host shows it), and **Sidenote: Explain this file** on the editor context menu. |
 | **Sidenote: Explain selection** | Same pipeline, but only blocks that intersect the selection. Also on the editor context menu when there is a selection. |
-| **Sidenote: Open settings** | Settings page: pick the provider and model, save or remove API keys, and check that Explain is ready. Opens in the **Sidenote** view in the sidebar (its own icon next to Explorer, Search and Extensions). |
+| **Sidenote: Open settings** | Settings page: pick the provider and model, save or remove API keys, and check that Explain is ready. Opens in an editor tab; also the **Settings** button in the Sidenote sidebar. |
 | **Sidenote: Set API key** | Store or clear a provider key in SecretStorage. |
 | **Sidenote: Clear cache** | Drop cached descriptions for this workspace. Drawn labels stay until you explain again. |
 | **Sidenote: Show log** | Open the **Sidenote** Output channel (prompt sent to Claude, CLI stdout, parsed result, and which labels were drawn). |
 
-Cursor often hides or moves editor title actions (`workbench.editor.editorActionsLocation`, compact tab bar). If the sparkle is missing, use the status bar item, the editor context menu, or the Command Palette, or see Troubleshooting.
+The **Sidenote** icon in the sidebar (next to Explorer, Search and Extensions) opens the **Overview**: whether Explain is ready, the active file's blocks with their labels and line numbers (click to jump), which are outdated or not explained yet, the cache size and the last error, with **Add sidenotes to this file**, **Settings**, **Clear cache** and **Show log** buttons. It never calls a provider.
+
+Cursor often hides or moves editor title actions (`workbench.editor.editorActionsLocation`, compact tab bar). If that button is missing, use the status bar item, the editor context menu, or the Command Palette, or see Troubleshooting.
 
 Hover actions are not palette commands:
 
@@ -105,7 +107,7 @@ The widget is VS Code’s markdown hover, not a custom card. Hover never calls a
 While a request is in flight:
 
 - Brackets become dotted and labels become skeleton bars.
-- The title sparkle swaps to a spinning **Explaining…** (disabled; it does not start a second request). The status bar item does the same (`$(loading~spin) Explaining…`).
+- The title-bar Sidenote button swaps to a spinning **Adding sidenotes…** (disabled; it does not start a second request). The status bar item does the same (`$(loading~spin) Adding sidenotes…`).
 - A window progress item shows `Explaining <file>…` and can be cancelled.
 
 Closing the editor cancels the request. Loading always clears when the request ends.
@@ -114,7 +116,7 @@ Closing the editor cancels the request. Loading always clears when the request e
 
 After a successful Explain, Sidenote stores the hash of the source that was described. Edits re-hash locally. A block whose hash changed goes stale on its own: dimmed (opacity 0.5), muted `#4A4A4A` / `#707070`, with a stale dot. Siblings that did not change stay fresh. Inserting a line *above* a block does not stale it (line numbers are not hashed). Inserting *inside* it does.
 
-Stale never triggers a provider call. Use hover **Re-explain** for that one block, or run Explain this file / Explain selection again.
+Stale never triggers a provider call. Use hover **Re-explain** for that one block, or run Add sidenotes to this file / Explain selection again.
 
 ## Errors
 
@@ -132,13 +134,13 @@ Failed Explain, Explain selection, and Re-explain show an ordinary VS Code warni
 
 ## Troubleshooting
 
-### The sparkle button is missing (especially in Cursor)
+### The Explain button is missing (especially in Cursor)
 
-Cursor hides extension buttons in the editor title bar unless they are listed in `cursor.general.pinnedTitleActions`. Sidenote pins its sparkle by default; if you have set that setting yourself, add `sidenote.explainFile` to it, or right-click the title bar and tick it. Cursor can also move editor title actions to the window title bar / overflow (`workbench.editor.editorActionsLocation`, compact tabs). To bring them back, run **View: Move Editor Actions to Tab Bar** (or set `workbench.editor.editorActionsLocation` to `default`) from the Command Palette. Sidenote also explains from:
+Cursor hides extension buttons in the editor title bar unless they are listed in `cursor.general.pinnedTitleActions`. Sidenote pins its Explain button by default; if you have set that setting yourself, add `sidenote.explainFile` to it, or right-click the title bar and tick it. Cursor can also move editor title actions to the window title bar / overflow (`workbench.editor.editorActionsLocation`, compact tabs). To bring them back, run **View: Move Editor Actions to Tab Bar** (or set `workbench.editor.editorActionsLocation` to `default`) from the Command Palette. Sidenote also explains from:
 
 - The **$(sparkle) Sidenote** item on the right of the status bar (visible when a text editor is active)
-- Right-click in the editor: **Sidenote: Explain this file** (and **Explain selection** when text is selected)
-- The Command Palette: **Sidenote: Explain this file**
+- Right-click in the editor: **Sidenote: Add sidenotes to this file** (and **Explain selection** when text is selected)
+- The Command Palette: **Sidenote: Add sidenotes to this file**
 
 ### Sidenote timed out waiting for Claude Code
 
@@ -179,7 +181,7 @@ npm run vsix
 
 `npm test` is Vitest (unit). `npm run test:integration` launches a real VS Code via `@vscode/test-electron`. On Linux use `xvfb-run -a npm run test:integration`.
 
-Press **F5** after `npm install` to try Explain this file on `fixtures/terraform/main.tf`.
+Press **F5** after `npm install` to try Add sidenotes to this file on `fixtures/terraform/main.tf`.
 
 ## Docs
 

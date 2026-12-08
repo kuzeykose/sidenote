@@ -68,24 +68,26 @@ export function ellipsis(text: string, maxChars: number): string {
   return `${text.slice(0, maxChars - 1)}…`;
 }
 
+/**
+ * Word-wrap `text` to at most `maxLines` lines of `maxWidthPx`. Only the last
+ * line is cut with an ellipsis, and only when the text still does not fit.
+ */
 export function wrapLabel(
   text: string,
   maxWidthPx: number,
   fontCharWidthPx: number,
-  maxLines: 1 | 2,
+  maxLines: number,
 ): string[] {
   const maxChars = Math.max(1, Math.floor(maxWidthPx / fontCharWidthPx));
-  if (maxLines === 1) {
-    return [ellipsis(text, maxChars)];
+  const lines: string[] = [];
+  let rest = text;
+  while (lines.length < maxLines - 1 && rest.length > maxChars) {
+    const breakAt = lastBreak(rest, maxChars);
+    lines.push(rest.slice(0, breakAt).trimEnd());
+    rest = rest.slice(breakAt).trimStart();
   }
-  if (text.length <= maxChars) {
-    return [text];
-  }
-
-  const breakAt = lastBreak(text, maxChars);
-  const first = text.slice(0, breakAt).trimEnd();
-  const rest = text.slice(breakAt).trimStart();
-  return [first, ellipsis(rest, maxChars)];
+  lines.push(ellipsis(rest, maxChars));
+  return lines;
 }
 
 export function labelCharWidthPx(characterWidthPx: number): number {

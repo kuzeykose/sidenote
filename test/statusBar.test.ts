@@ -21,7 +21,7 @@ describe('status bar presentation', () => {
     expect(statusBarPresentation({ hasActiveTextEditor: true, explaining: false })).toEqual({
       visible: true,
       text: '$(sparkle) Sidenote',
-      tooltip: 'Sidenote: Explain this file',
+      tooltip: 'Sidenote: Add sidenotes to this file',
       command: COMMANDS.explainFile,
     });
   });
@@ -29,7 +29,7 @@ describe('status bar presentation', () => {
   it('shows a spinner while explaining', () => {
     expect(statusBarPresentation({ hasActiveTextEditor: true, explaining: true })).toEqual({
       visible: true,
-      text: '$(loading~spin) Explaining…',
+      text: '$(loading~spin) Adding sidenotes…',
       tooltip: 'Sidenote is explaining the current file',
       command: COMMANDS.explainFile,
     });

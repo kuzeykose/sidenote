@@ -138,6 +138,12 @@ export function innermostBlockId(
   return best?.id;
 }
 
+/**
+ * Most editor lines one label may wrap over. Labels stay inside their own
+ * block's lines, so a short block gets fewer.
+ */
+export const MAX_LABEL_LINES = 3;
+
 export function layoutMargin(input: LayoutMarginInput): MarginLayout {
   const explanations = asExplanationMap(input.explanations);
   const explained = explainedExtents(input.blocks, explanations);
@@ -146,27 +152,89 @@ export function layoutMargin(input: LayoutMarginInput): MarginLayout {
     blocks: explained,
   });
   const charWidthPx = labelCharWidthPx(input.characterWidthPx);
-  const maxLabelLines: 1 | 2 = geometry.labelMaxLines === 2 ? 2 : 1;
 
-  const blocks: MarginBlock[] = geometry.blocks.map((block, index) => {
+  // Labels in one lane share an x, so two of them on the same editor line
+  // would be drawn on top of each other (a nested block whose middle line
+  // matches its parent's, in the one-lane layout). Place inner, shorter
+  // blocks first; outer blocks have more lines to move to.
+  const takenByLane = new Map<number, Set<number>>();
+  const order = geometry.blocks
+    .map((block, index) => ({ block, index }))
+    .sort(
+      (a, b) =>
+        b.block.depth - a.block.depth ||
+        a.block.endLine - a.block.startLine - (b.block.endLine - b.block.startLine) ||
+        a.block.startLine - b.block.startLine,
+    );
+
+  const blocks: MarginBlock[] = new Array(geometry.blocks.length);
+  for (const { block, index } of order) {
     const id = block.id ?? explained[index]?.id ?? `block-${index}`;
     const explanation = explanations.get(id);
     const description = explanation?.label ?? '';
     const width = block.labelWidthPx;
-    const labelLines =
-      geometry.stage === 'bracket-only' || width === 0
-        ? []
-        : wrapLabel(description, width, charWidthPx, maxLabelLines);
-    const span = block.endLine - block.startLine;
-    return {
+    const middle = block.startLine + Math.floor((block.endLine - block.startLine) / 2);
+
+    let labelLines: string[] = [];
+    let labelStartLine = middle;
+    if (geometry.stage !== 'bracket-only' && width > 0) {
+      const taken = takenByLane.get(block.lane) ?? new Set<number>();
+      takenByLane.set(block.lane, taken);
+      const wanted = wrapLabel(description, width, charWidthPx, MAX_LABEL_LINES).length;
+      const slot = labelSlot(block.startLine, block.endLine, middle, wanted, taken);
+      if (slot !== undefined) {
+        labelStartLine = slot.start;
+        labelLines = wrapLabel(description, width, charWidthPx, slot.count);
+        for (let line = slot.start; line < slot.start + labelLines.length; line += 1) {
+          taken.add(line);
+        }
+      }
+      // No free line in this block: the bracket stays and the hover still
+      // shows the description.
+    }
+
+    blocks[index] = {
       ...block,
       id,
       description,
       detail: explanation?.detail ?? '',
       labelLines,
-      labelStartLine: block.startLine + Math.floor(span / 2),
+      labelStartLine,
     };
-  });
+  }
 
   return { ...geometry, blocks };
+}
+
+/**
+ * Free run of up to `wanted` lines inside [startLine, endLine], as close to
+ * the block's middle as possible. Fewer lines when the full run does not fit.
+ */
+export function labelSlot(
+  startLine: number,
+  endLine: number,
+  middle: number,
+  wanted: number,
+  taken: ReadonlySet<number>,
+): { start: number; count: number } | undefined {
+  for (let count = Math.min(wanted, endLine - startLine + 1); count >= 1; count -= 1) {
+    const ideal = middle - Math.floor((count - 1) / 2);
+    let best: number | undefined;
+    for (let start = startLine; start + count - 1 <= endLine; start += 1) {
+      let free = true;
+      for (let line = start; line < start + count; line += 1) {
+        if (taken.has(line)) {
+          free = false;
+          break;
+        }
+      }
+      if (free && (best === undefined || Math.abs(start - ideal) < Math.abs(best - ideal))) {
+        best = start;
+      }
+    }
+    if (best !== undefined) {
+      return { start: best, count };
+    }
+  }
+  return undefined;
 }

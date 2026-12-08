@@ -37,7 +37,8 @@ import {
 } from './llm/provider';
 import { resolveClaudeCodeCwd } from './llm/claudeCode';
 import { appendSidenoteLog, showSidenoteLog } from './log';
-import { openSettingsView } from './settings/panel';
+import { openSettingsPanel } from './settings/panel';
+import { notifySidenoteChanged } from './events';
 import { refreshSidenoteStatusBar } from './statusBar';
 import {
   clearDecorations,
@@ -98,7 +99,9 @@ export function registerCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(REGENERATE_COMMAND, regenerateBlock),
     vscode.commands.registerCommand(COMMANDS.explainBusy, explainBusy),
     vscode.commands.registerCommand(COMMANDS.showLog, () => showSidenoteLog()),
-    vscode.commands.registerCommand(COMMANDS.openSettings, () => openSettingsView()),
+    vscode.commands.registerCommand(COMMANDS.openSettings, () => {
+      openSettingsPanel(context);
+    }),
   );
 }
 
@@ -186,6 +189,7 @@ export async function setApiKey(context: vscode.ExtensionContext): Promise<void>
 
 export async function clearCache(): Promise<void> {
   await clear();
+  notifySidenoteChanged();
   void vscode.window.showInformationMessage(
     'Sidenote cleared cached descriptions for this workspace.',
   );
@@ -398,6 +402,7 @@ function logExplainOutcome(result: ExplainCommandResult): void {
 
 function notifyExplainFailure(notice: ExplainFailureNotice): void {
   lastFailure = notice;
+  notifySidenoteChanged();
   const actions: string[] = [];
   if (notice.offerSetApiKey) {
     actions.push(SET_API_KEY_ACTION);
@@ -419,8 +424,8 @@ function notifyExplainFailure(notice: ExplainFailureNotice): void {
     if (choice === SHOW_LOG_ACTION) {
       showSidenoteLog();
     }
-    if (choice === OPEN_SETTINGS_ACTION) {
-      void openSettingsView();
+    if (choice === OPEN_SETTINGS_ACTION && extensionContext) {
+      openSettingsPanel(extensionContext);
     }
   });
 }
@@ -562,6 +567,7 @@ async function setExplainingContext(value: boolean): Promise<void> {
   refreshSidenoteStatusBar();
   await vscode.commands.executeCommand('setContext', EXPLAINING_CONTEXT, value);
   refreshSidenoteStatusBar();
+  notifySidenoteChanged();
 }
 
 function fileNameOf(document: vscode.TextDocument): string {

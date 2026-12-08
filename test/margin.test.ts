@@ -11,10 +11,52 @@ import {
 import { MAIN_TF_EXPLANATIONS, SG_TF_EXPLANATIONS } from '../src/render/fixtureExplanations';
 import { LAYOUT } from '../src/render/layout';
 import {
+  MAX_LABEL_LINES,
   explainedExtents,
   innermostBlockId,
+  labelSlot,
   layoutMargin,
+  type MarginBlock,
 } from '../src/render/margin';
+import { wrapLabel } from '../src/render/labels';
+
+function expectNoSharedLabelLines(blocks: readonly MarginBlock[]): void {
+  const seen = new Map<string, string>();
+  for (const block of blocks) {
+    for (let index = 0; index < block.labelLines.length; index += 1) {
+      const key = `${block.lane}:${block.labelStartLine + index}`;
+      expect(seen.get(key), `${block.id} and ${seen.get(key)} share ${key}`).toBeUndefined();
+      seen.set(key, block.id);
+    }
+  }
+}
+
+describe('labelSlot', () => {
+  it('centers on the middle line when it is free', () => {
+    expect(labelSlot(0, 22, 11, 3, new Set())).toEqual({ start: 10, count: 3 });
+  });
+
+  it('moves to the nearest free run when the middle is taken', () => {
+    // Lines 13–14 are two from the ideal start (11); 8–9 would be three.
+    expect(labelSlot(0, 22, 11, 2, new Set([10, 11, 12]))).toEqual({ start: 13, count: 2 });
+  });
+
+  it('uses fewer lines when the block is short or crowded, and none when full', () => {
+    expect(labelSlot(4, 5, 4, 3, new Set())).toEqual({ start: 4, count: 2 });
+    expect(labelSlot(4, 6, 5, 3, new Set([5]))).toEqual({ start: 4, count: 1 });
+    expect(labelSlot(4, 4, 4, 2, new Set([4]))).toBeUndefined();
+  });
+});
+
+describe('wrapLabel', () => {
+  it('wraps to three lines and only cuts what still does not fit', () => {
+    const text = 'Stores or overwrites a description for a hash, leaving other cached hashes alone.';
+    const lines = wrapLabel(text, 214, 6.2, 3);
+    expect(lines).toHaveLength(3);
+    expect(lines.join(' ')).toBe(text);
+    expect(wrapLabel(text, 214, 6.2, 2).at(-1)).toMatch(/…$/);
+  });
+});
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -119,7 +161,7 @@ describe('layoutMargin — main.tf unnested', () => {
     expect(layout.blocks[1]?.description).toContain('S3 bucket');
   });
 
-  it('Truncate is one ellipsis line; Bracket-only hides labels', async () => {
+  it('Truncate wraps labels inside the block instead of cutting them; Bracket-only hides labels', async () => {
     const { blocks, lineChars } = await terraformBlocks('main.tf');
     const truncated = layoutMargin({
       editorWidthPx: LAYOUT.mockTruncateEditorWidthPx,
@@ -131,8 +173,15 @@ describe('layoutMargin — main.tf unnested', () => {
     });
     expect(truncated.stage).toBe('truncate');
     expect(truncated.labelMaxLines).toBe(1);
-    expect(truncated.blocks.every((block) => block.labelLines.length === 1)).toBe(true);
-    expect(truncated.blocks.every((block) => block.labelLines[0]?.endsWith('…'))).toBe(true);
+    for (const block of truncated.blocks) {
+      const span = block.endLine - block.startLine + 1;
+      expect(block.labelLines.length).toBeGreaterThanOrEqual(1);
+      expect(block.labelLines.length).toBeLessThanOrEqual(Math.min(MAX_LABEL_LINES, span));
+      expect(block.labelStartLine).toBeGreaterThanOrEqual(block.startLine);
+      expect(block.labelStartLine + block.labelLines.length - 1).toBeLessThanOrEqual(block.endLine);
+      // Fixture labels fit in three lines, so nothing is cut.
+      expect(block.labelLines.join(' ')).toBe(block.description);
+    }
 
     const brackets = layoutMargin({
       editorWidthPx: LAYOUT.mockBracketOnlyEditorWidthPx,
@@ -190,7 +239,38 @@ describe('layoutMargin — sg.tf nested', () => {
     expect(layout.labelMaxLines).toBe(1);
     expect(layout.blocks).toHaveLength(4);
     expect(layout.blocks.every((block) => block.lane === 0)).toBe(true);
-    expect(layout.blocks.every((block) => block.labelLines.length === 1)).toBe(true);
+    expect(layout.blocks.every((block) => block.labelLines.length >= 1)).toBe(true);
+    expectNoSharedLabelLines(layout.blocks);
+  });
+
+  it('never draws a nested label on its parent’s label line in one lane', () => {
+    // parseDescription (lines 0–22) and its `const label =` (9–14): both
+    // middles land on line 11, which drew the two labels over each other.
+    const layout = layoutMargin({
+      editorWidthPx: 830,
+      characterWidthPx: CH,
+      longestLineChars: LAYOUT.mockLongestLineChars,
+      lineCharCounts: [],
+      blocks: [
+        {
+          id: 'parse',
+          startLine: 0,
+          endLine: 22,
+          depth: 0,
+          children: [{ id: 'label', startLine: 9, endLine: 14, depth: 1 }],
+        },
+      ],
+      explanations: {
+        parse: 'Normalizes a stored cache value into a CachedDescription, accepting legacy strings.',
+        label: 'Picks label, falling back to the legacy summary field.',
+      },
+    });
+    expect(layout.stage).toBe('truncate');
+    expect(layout.nestedLanes).toBe(false);
+    expectNoSharedLabelLines(layout.blocks);
+    for (const block of layout.blocks) {
+      expect(block.labelLines.join(' ')).toBe(block.description);
+    }
   });
 
   it('omits unexplained nested children without leaving an empty outer lane', async () => {

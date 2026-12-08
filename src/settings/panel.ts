@@ -19,30 +19,18 @@ import {
   type SettingsPageState,
 } from './model';
 
-/** View id in `package.json` (`contributes.views.sidenote`). */
-export const SETTINGS_VIEW_ID = 'sidenote.settingsView';
+const VIEW_TYPE = 'sidenote.settings';
 
-let current: SettingsView | undefined;
+let current: SettingsPanel | undefined;
 
-/** Registers the settings page as a view in Sidenote's sidebar container. */
-export function registerSettingsView(context: vscode.ExtensionContext): void {
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(
-      SETTINGS_VIEW_ID,
-      {
-        resolveWebviewView(view) {
-          current?.dispose();
-          current = new SettingsView(context, view);
-        },
-      },
-      { webviewOptions: { retainContextWhenHidden: false } },
-    ),
-  );
-}
-
-/** Shows the Sidenote sidebar with the settings page, or focuses it if it is already open. */
-export async function openSettingsView(): Promise<void> {
-  await vscode.commands.executeCommand(`${SETTINGS_VIEW_ID}.focus`);
+/** Opens the settings page, or focuses it if it is already open. */
+export function openSettingsPanel(context: vscode.ExtensionContext): SettingsPanel {
+  if (current) {
+    current.reveal();
+    return current;
+  }
+  current = new SettingsPanel(context);
+  return current;
 }
 
 /** Test hook: the state last sent to the page. */
@@ -50,22 +38,25 @@ export function settingsPanelSnapshot(): SettingsPageState | undefined {
   return current?.lastState;
 }
 
-class SettingsView {
+export class SettingsPanel {
+  readonly panel: vscode.WebviewPanel;
   lastState: SettingsPageState | undefined;
+  private disposed = false;
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(
-    private readonly context: vscode.ExtensionContext,
-    private readonly view: vscode.WebviewView,
-  ) {
-    view.webview.options = { enableScripts: true, localResourceRoots: [] };
-    view.webview.html = renderSettingsHtml({
-      cspSource: view.webview.cspSource,
+  constructor(private readonly context: vscode.ExtensionContext) {
+    this.panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Sidenote settings', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      localResourceRoots: [],
+      retainContextWhenHidden: false,
+    });
+    this.panel.webview.html = renderSettingsHtml({
+      cspSource: this.panel.webview.cspSource,
       nonce: createNonce(),
     });
 
     this.disposables.push(
-      view.webview.onDidReceiveMessage((raw: unknown) => {
+      this.panel.webview.onDidReceiveMessage((raw: unknown) => {
         void this.handle(parseSettingsPageMessage(raw));
       }),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -78,8 +69,12 @@ class SettingsView {
           void this.pushState();
         }
       }),
-      view.onDidDispose(() => this.dispose()),
     );
+    this.panel.onDidDispose(() => this.dispose(), undefined, this.disposables);
+  }
+
+  reveal(): void {
+    this.panel.reveal(vscode.ViewColumn.Active);
   }
 
   private async handle(message: SettingsPageMessage | undefined): Promise<void> {
@@ -143,14 +138,27 @@ class SettingsView {
     }
     const state = buildSettingsPageState({ settings: getConfig(), storedKeys: stored });
     this.lastState = state;
-    await this.view.webview.postMessage({ type: 'state', state });
+    await this.post({ type: 'state', state });
   }
 
   private notice(text: string, level: 'info' | 'error' = 'info'): void {
-    void this.view.webview.postMessage({ type: 'notice', text, level });
+    void this.post({ type: 'notice', text, level });
   }
 
-  dispose(): void {
+  /** Posts unless the tab closed while a key or setting was being read. */
+  private async post(message: unknown): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    try {
+      await this.panel.webview.postMessage(message);
+    } catch {
+      // Closed between the check and the post.
+    }
+  }
+
+  private dispose(): void {
+    this.disposed = true;
     if (current === this) {
       current = undefined;
     }

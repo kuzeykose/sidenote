@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "publisher": "kuzeykose",
   "private": true,
   "repository": {
@@ -23,20 +23,23 @@
     "onCommand:sidenote.clearCache",
     "onCommand:sidenote.showLog",
     "onCommand:sidenote.openSettings",
-    "onView:sidenote.settingsView"
+    "onView:sidenote.overview"
   ],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
         "command": "sidenote.explainFile",
-        "title": "Explain this file",
+        "title": "Add sidenotes to this file",
         "category": "Sidenote",
-        "icon": "$(sparkle)"
+        "icon": {
+          "light": "media/sidenote-light.svg",
+          "dark": "media/sidenote-dark.svg"
+        }
       },
       {
         "command": "sidenote.explainBusy",
-        "title": "Explaining…",
+        "title": "Adding sidenotes…",
         "category": "Sidenote",
         "icon": "$(loading~spin)",
         "enablement": "false"
@@ -113,8 +116,8 @@
       "sidenote": [
         {
           "type": "webview",
-          "id": "sidenote.settingsView",
-          "name": "Settings"
+          "id": "sidenote.overview",
+          "name": "Overview"
         }
       ]
     },

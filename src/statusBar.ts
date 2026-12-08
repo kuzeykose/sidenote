@@ -31,7 +31,7 @@ export function statusBarPresentation(input: {
   if (input.explaining) {
     return {
       visible: true,
-      text: '$(loading~spin) Explaining…',
+      text: '$(loading~spin) Adding sidenotes…',
       tooltip: 'Sidenote is explaining the current file',
       command: COMMANDS.explainFile,
     };
@@ -39,7 +39,7 @@ export function statusBarPresentation(input: {
   return {
     visible: true,
     text: '$(sparkle) Sidenote',
-    tooltip: 'Sidenote: Explain this file',
+    tooltip: 'Sidenote: Add sidenotes to this file',
     command: COMMANDS.explainFile,
   };
 }

@@ -213,7 +213,7 @@ suite('Loading state (real host)', () => {
     assert.equal(api.loadingMessage(), 'Explaining main.tf…');
     await waitFor(
       () => api.statusBar()?.text ?? '',
-      (text) => /Explaining/.test(text),
+      (text) => /Adding sidenotes/.test(text),
     );
     const uri = editor.document.uri.toString();
     assert.equal(api.getFileState(uri).get('resource.aws_s3_bucket.deploys'), 'loading');
