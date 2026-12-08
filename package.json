@@ -2,7 +2,7 @@
   "name": "sidenote",
   "displayName": "Sidenote – AI Code Descriptions",
   "description": "Draw a bracket beside each code block in a right margin with a one-line LLM description.",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "publisher": "kuzeykose",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -220,7 +220,7 @@
           "minimum": 120,
           "maximum": 800,
           "order": 6,
-          "description": "Width of the sidenote descriptions in the margin, in pixels. Longer descriptions wrap over up to three lines. Sidenote cannot measure the editor width, so raise this on a wide screen or lower it on a narrow one."
+          "description": "Width of the sidenote descriptions in the margin, in pixels. Longer descriptions wrap onto more lines. Sidenote cannot measure the editor width, so raise this on a wide screen or lower it on a narrow one."
         },
         "sidenote.maxNestingDepth": {
           "type": "number",
