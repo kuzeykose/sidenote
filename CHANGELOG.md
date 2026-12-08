@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.13
+
+- Simpler install steps on the listing page. No code changes.
+
 ## 0.0.12
 
 - Renamed the listing to **Sidenote – AI Code Descriptions**.

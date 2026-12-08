@@ -6,7 +6,7 @@ It only explains when you ask. Opening a file, typing, moving the caret, hoverin
 
 ## Install
 
-Open **Extensions** in VS Code or Cursor, search for **Sidenote – AI Code Descriptions**, and click **Install**. You can also get it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kuzeykose.sidenote) or [Open VSX](https://open-vsx.org/extension/kuzeykose/sidenote).
+Open **Extensions** in VS Code or Cursor, search for **Sidenote – AI Code Descriptions**, and click **Install**. You can also get it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=kuzeykose.sidenote).
 
 Then:
 
