@@ -15,6 +15,21 @@ export const MIN_TIMEOUT_SECONDS = 1;
 
 export const MAX_TIMEOUT_SECONDS = 600;
 
+/** Margin label width in px (`sidenote.labelWidth`). Labels are drawn at 12px. */
+export const DEFAULT_LABEL_WIDTH_PX = 320;
+
+export const MIN_LABEL_WIDTH_PX = 120;
+
+export const MAX_LABEL_WIDTH_PX = 800;
+
+/** Setting value → label width; out-of-range values are clamped, junk uses the default. */
+export function parseLabelWidthPx(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_LABEL_WIDTH_PX;
+  }
+  return Math.min(MAX_LABEL_WIDTH_PX, Math.max(MIN_LABEL_WIDTH_PX, Math.round(value)));
+}
+
 export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'gemini', 'grok', 'openai-compatible'] as const;
 
 export type KeyBasedProviderId = (typeof KEY_BASED_PROVIDER_IDS)[number];

@@ -9,6 +9,8 @@ import {
   DEFAULT_PROVIDER,
   DEFAULT_TIMEOUT_SECONDS,
   parseTimeoutSeconds,
+  parseLabelWidthPx,
+  DEFAULT_LABEL_WIDTH_PX,
   deleteApiKey,
   getApiKey,
   getConfig,
@@ -362,5 +364,22 @@ describe('source review: keys stay out of settings and memento', () => {
     expect(extension).not.toMatch(/globalState\.update/);
     expect(extension).not.toMatch(/getConfiguration\([^)]*\)\.update/);
     expect(extension).not.toMatch(/console\.(log|info|debug|warn|error)/);
+  });
+});
+
+describe('parseLabelWidthPx', () => {
+  it('defaults to 320px and clamps to 120–800px', () => {
+    expect(DEFAULT_LABEL_WIDTH_PX).toBe(320);
+    expect(parseLabelWidthPx(undefined)).toBe(320);
+    expect(parseLabelWidthPx('wide')).toBe(320);
+    expect(parseLabelWidthPx(450.4)).toBe(450);
+    expect(parseLabelWidthPx(10)).toBe(120);
+    expect(parseLabelWidthPx(5000)).toBe(800);
+  });
+
+  it('matches the default and limits in package.json', () => {
+    const manifest = JSON.parse(readFileSync(join(fileURLToPath(new URL('..', import.meta.url)), 'package.json'), 'utf8'));
+    const setting = manifest.contributes.configuration.properties['sidenote.labelWidth'];
+    expect(setting).toMatchObject({ type: 'number', default: 320, minimum: 120, maximum: 800 });
   });
 });

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **`sidenote.labelWidth` setting.** Width of the margin descriptions in pixels, default 320 (was effectively 200). Sidenote cannot measure the editor width and assumed a narrow pane, so descriptions wrapped after about 30 characters even on wide screens. Changing the setting redraws open sidenotes.
+
 ### Fixed
 
 - **Labels running into each other.** Labels of nested blocks sat on adjacent lines and read as one paragraph. A label now leaves a blank line above and below when its block has room, even if that costs it one wrapped line.

@@ -703,3 +703,39 @@ function geometry(block: LayoutResult['blocks'][number]) {
     labelWidthPx: block.labelWidthPx,
   };
 }
+
+describe('labelWidthPx setting', () => {
+  function sg(editorWidthPx: number, labelWidthPx?: number) {
+    return computeLayout({
+      editorWidthPx,
+      characterWidthPx: CH,
+      longestLineChars: LONGEST,
+      gutterPx: GUTTER,
+      rightPadPx: PAD,
+      lineCharCounts: SG_LINE_CHARS,
+      blocks: SG_TF_TREE,
+      labelWidthPx,
+    });
+  }
+
+  it('replaces the narrow computed width in nested Truncate', () => {
+    expect(sg(830).blocks.every((block) => block.labelWidthPx === 200)).toBe(true);
+    const wide = sg(830, 320);
+    expect(wide.stage).toBe('truncate');
+    expect(wide.blocks.every((block) => block.labelWidthPx === 320)).toBe(true);
+  });
+
+  it('spaces nested Full lanes so an inner label fits before the outer bar', () => {
+    const wide = sg(1600, 320);
+    expect(wide.stage).toBe('full');
+    const inner = wide.blocks.find((block) => block.depth === 1)!;
+    const outer = wide.blocks.find((block) => block.depth === 0)!;
+    expect(outer.barXPx - inner.barXPx).toBe(320);
+    expect(inner.labelWidthPx).toBe(320);
+    expect(outer.labelWidthPx).toBe(320);
+  });
+
+  it('still hides labels in Bracket-only', () => {
+    expect(sg(626, 320).blocks.every((block) => block.labelWidthPx === 0)).toBe(true);
+  });
+});

@@ -92,6 +92,13 @@ export interface LayoutInput {
    * editor pixel width cannot be measured; the product path must not.
    */
   stageOverride?: LayoutStage;
+  /**
+   * Label width in px from the `sidenote.labelWidth` setting. Replaces the
+   * stage's computed width (Full lanes are spaced to fit it). The pane width
+   * cannot be measured, so the computed width is sized for a narrow 830px
+   * pane and leaves wide screens mostly empty.
+   */
+  labelWidthPx?: number;
 }
 
 export interface LaidOutBlock {
@@ -239,9 +246,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   // Truncate lanes are compact, and all labels share one column after the
   // outermost bar. Label width is unchanged; the column just moves right.
   const compactLanesPx = stage === 'truncate' && nestedLanes ? maxDepth * LAYOUT.truncateLaneStridePx : 0;
-  const unnestedLabelWidthPx = labelWidthFor(stage, spacePx, gapPx);
+  const fixedLabelPx =
+    input.labelWidthPx !== undefined && input.labelWidthPx > 0 ? input.labelWidthPx : undefined;
+  const unnestedLabelWidthPx = fixedLabelPx ?? labelWidthFor(stage, spacePx, gapPx);
   const laneStridePx = nestedLanes
-    ? laneStrideFor(stage, true, unnestedLabelWidthPx)
+    ? stage === 'full' && fixedLabelPx !== undefined
+      ? fixedLabelPx
+      : laneStrideFor(stage, true, unnestedLabelWidthPx)
     : unnestedLabelWidthPx + LAYOUT.labelInsetPx;
   const sharedLabelXPx =
     stage === 'truncate'
@@ -257,11 +268,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     const labelWidthPx =
       stage === 'bracket-only'
         ? 0
-        : nestedLanes && stage === 'full'
-          ? lane === 0
-            ? LAYOUT.innerLabelWidthPx
-            : LAYOUT.outerLabelWidthPx
-          : unnestedLabelWidthPx;
+        : fixedLabelPx !== undefined
+          ? fixedLabelPx
+          : nestedLanes && stage === 'full'
+            ? lane === 0
+              ? LAYOUT.innerLabelWidthPx
+              : LAYOUT.outerLabelWidthPx
+            : unnestedLabelWidthPx;
 
     return {
       id: block.id,
