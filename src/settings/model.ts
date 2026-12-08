@@ -2,6 +2,7 @@ import {
   KEY_BASED_PROVIDER_IDS,
   MAX_TIMEOUT_SECONDS,
   MIN_TIMEOUT_SECONDS,
+  parseMaxNestingDepth,
   PROVIDER_IDS,
   PROVIDER_LABELS,
   SUGGESTED_MODELS,
@@ -82,6 +83,7 @@ export type SaveSettingsMessage = {
   baseUrl: string;
   claudeCodePath: string;
   timeoutSeconds: number;
+  maxNestingDepth: number;
 };
 
 export type SettingsPageMessage =
@@ -117,6 +119,7 @@ export function parseSettingsPageMessage(raw: unknown): SettingsPageMessage | un
         baseUrl: asTrimmedString(record.baseUrl),
         claudeCodePath: asTrimmedString(record.claudeCodePath),
         timeoutSeconds: Math.min(Math.max(Math.round(timeout), MIN_TIMEOUT_SECONDS), MAX_TIMEOUT_SECONDS),
+        maxNestingDepth: parseMaxNestingDepth(record.maxNestingDepth),
       };
     }
     case 'storeKey': {
@@ -146,8 +149,16 @@ export function settingsUpdates(current: SidenoteSettings, message: SaveSettings
     baseUrl: message.baseUrl,
     claudeCodePath: message.claudeCodePath,
     timeoutSeconds: message.timeoutSeconds,
+    maxNestingDepth: message.maxNestingDepth,
   };
-  const keys: Array<keyof SidenoteSettings> = ['provider', 'model', 'baseUrl', 'claudeCodePath', 'timeoutSeconds'];
+  const keys: Array<keyof SidenoteSettings> = [
+    'provider',
+    'model',
+    'baseUrl',
+    'claudeCodePath',
+    'timeoutSeconds',
+    'maxNestingDepth',
+  ];
   return keys.filter((key) => next[key] !== current[key]).map((key) => ({ key, value: next[key] }));
 }
 

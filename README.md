@@ -42,6 +42,7 @@ You can also set everything by hand: set `sidenote.provider` and `sidenote.model
 | `sidenote.claudeCodePath` | Path to the Claude Code binary. Default `claude`. |
 | `sidenote.timeoutSeconds` | How long to wait for a provider response. Default `180`. Claude Code often needs 30–90+ seconds for a whole file. |
 | `sidenote.labelWidth` | Width of the margin descriptions, in pixels. Default `320` (120–800). Sidenote cannot measure the editor width, so raise it on a wide screen or lower it on a narrow one. |
+| `sidenote.maxNestingDepth` | How many levels of nested blocks get a sidenote. `1` = top-level blocks only, `2` adds one nested level (e.g. methods in a class), and so on. Default `0` = no limit (0–10). Lower it if deeply nested code gets crowded. |
 
 **Sidenote: Set API key** stores or clears a key for the current key-based provider. If the current provider is Claude Code, it explains that no key is needed and can still set a key for any key-based provider.
 

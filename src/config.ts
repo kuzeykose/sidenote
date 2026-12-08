@@ -30,6 +30,31 @@ export function parseLabelWidthPx(value: unknown): number {
   return Math.min(MAX_LABEL_WIDTH_PX, Math.max(MIN_LABEL_WIDTH_PX, Math.round(value)));
 }
 
+/**
+ * How many levels of nested blocks get a sidenote (`sidenote.maxNestingDepth`).
+ * 1 = top-level blocks only, 2 = top level plus one nested level, and so on.
+ * 0 means no limit.
+ */
+export const DEFAULT_MAX_NESTING_DEPTH = 0;
+
+export const MIN_MAX_NESTING_DEPTH = 0;
+
+export const MAX_MAX_NESTING_DEPTH = 10;
+
+/** Setting value → depth limit; out-of-range values are clamped, junk uses the default (no limit). */
+export function parseMaxNestingDepth(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : DEFAULT_MAX_NESTING_DEPTH;
+  if (!Number.isFinite(n)) {
+    return DEFAULT_MAX_NESTING_DEPTH;
+  }
+  return Math.min(MAX_MAX_NESTING_DEPTH, Math.max(MIN_MAX_NESTING_DEPTH, Math.round(n)));
+}
+
 export const KEY_BASED_PROVIDER_IDS = ['openai', 'anthropic', 'gemini', 'grok', 'openai-compatible'] as const;
 
 export type KeyBasedProviderId = (typeof KEY_BASED_PROVIDER_IDS)[number];
@@ -66,6 +91,7 @@ export type SidenoteSettings = {
   baseUrl: string;
   claudeCodePath: string;
   timeoutSeconds: number;
+  maxNestingDepth: number;
 };
 
 /** Subset of `vscode.SecretStorage` used so tests can inject a fake. */
@@ -124,6 +150,7 @@ export function readSettings(section: SettingsReader): SidenoteSettings {
     baseUrl: parseString(section.get('baseUrl')),
     claudeCodePath: claudeCodePath.length > 0 ? claudeCodePath : DEFAULT_CLAUDE_CODE_PATH,
     timeoutSeconds: parseTimeoutSeconds(section.get('timeoutSeconds')),
+    maxNestingDepth: parseMaxNestingDepth(section.get('maxNestingDepth')),
   };
 }
 

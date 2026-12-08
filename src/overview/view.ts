@@ -239,6 +239,7 @@ async function describeFile(
   const blocks = flattenBlocks(
     await findBlocks(document, {
       executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      maxDepth: getConfig().maxNestingDepth,
     }),
   );
   const statuses = getFileState(fileKey);

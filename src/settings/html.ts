@@ -89,6 +89,11 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
 <label class="field" for="timeoutSeconds">Seconds to wait for a reply</label>
 <input type="number" id="timeoutSeconds" min="1" max="600" step="1">
 
+<h2>Nesting</h2>
+<label class="field" for="maxNestingDepth">Levels of nested blocks to explain</label>
+<input type="number" id="maxNestingDepth" min="0" max="10" step="1">
+<p class="hint">1 shows top-level blocks only, 2 adds one nested level, and so on. 0 means no limit.</p>
+
 <div class="actions">
   <button id="save">Save settings</button>
   <span id="notice" class="notice" role="status" aria-live="polite"></span>
@@ -214,6 +219,7 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
     $('baseUrl').value = state.settings.baseUrl;
     $('claudeCodePath').value = state.settings.claudeCodePath;
     $('timeoutSeconds').value = String(state.settings.timeoutSeconds);
+    $('maxNestingDepth').value = String(state.settings.maxNestingDepth);
     dirty = false;
   }
 
@@ -232,7 +238,7 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
     el.className = 'notice' + (level === 'error' ? ' error' : '');
   }
 
-  for (const id of ['model', 'baseUrl', 'claudeCodePath', 'timeoutSeconds']) {
+  for (const id of ['model', 'baseUrl', 'claudeCodePath', 'timeoutSeconds', 'maxNestingDepth']) {
     $(id).addEventListener('input', () => { dirty = true; });
   }
 
@@ -245,6 +251,7 @@ export function renderSettingsHtml(input: { cspSource: string; nonce: string }):
       baseUrl: $('baseUrl').value,
       claudeCodePath: $('claudeCodePath').value,
       timeoutSeconds: Number($('timeoutSeconds').value),
+      maxNestingDepth: Number($('maxNestingDepth').value),
     });
   });
 

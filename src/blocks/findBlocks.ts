@@ -104,7 +104,7 @@ export async function findBlocks(
       languageId === '' || languageId === 'plaintext' ? 'terraform' : languageId;
     const hclBlocks = blocksFromHcl(text, hclLanguageId);
     if (hclBlocks.length > 0) {
-      return hclBlocks;
+      return limitBlockDepth(hclBlocks, options.maxDepth);
     }
   }
 
@@ -116,10 +116,28 @@ export async function findBlocks(
   }
 
   if (symbols.length > 0) {
-    return blocksFromSymbols(symbols, text, languageId);
+    return limitBlockDepth(blocksFromSymbols(symbols, text, languageId), options.maxDepth);
   }
 
   return [];
+}
+
+/**
+ * Drop blocks nested deeper than `maxDepth` levels (1 = top level only).
+ * Depth is counted from the kept tree, not `block.depth`, so a skipped
+ * wrapper symbol never costs a level. 0, negative or undefined = no limit.
+ * Returns new arrays; the input tree is not mutated.
+ */
+export function limitBlockDepth(blocks: readonly Block[], maxDepth: number | undefined): Block[] {
+  if (maxDepth === undefined || !Number.isFinite(maxDepth) || maxDepth <= 0) {
+    return [...blocks];
+  }
+  const prune = (list: readonly Block[], level: number): Block[] =>
+    list.map((block) => ({
+      ...block,
+      children: level >= maxDepth ? [] : prune(block.children, level + 1),
+    }));
+  return prune(blocks, 1);
 }
 
 export async function loadDocumentSymbols(

@@ -35,7 +35,7 @@ import {
   type RenderBlock,
 } from './margin';
 import type { SpikeLayoutResult } from './spikeLayout';
-import { CONFIG_SECTION, DEFAULT_LABEL_WIDTH_PX, parseLabelWidthPx } from '../config';
+import { CONFIG_SECTION, DEFAULT_LABEL_WIDTH_PX, parseLabelWidthPx, parseMaxNestingDepth } from '../config';
 import { locateSpikeBlocks, type LocatedSpikeBlock } from './spikeFixture';
 
 export interface RenderDecorationsInput {
@@ -157,6 +157,13 @@ export function registerRenderer(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(`${CONFIG_SECTION}.maxNestingDepth`)) {
+        // Re-find blocks so deeper sidenotes appear or disappear right away.
+        for (const editor of vscode.window.visibleTextEditors) {
+          void refreshStaleDecorations(editor.document);
+        }
+        return;
+      }
       if (
         !event.affectsConfiguration('editor.fontSize') &&
         !event.affectsConfiguration('editor.fontFamily') &&
@@ -523,6 +530,7 @@ export async function refreshStaleDecorations(document: vscode.TextDocument): Pr
 
   const blocks = await findBlocks(document, {
     executeCommand: (command, ...rest) => vscode.commands.executeCommand(command, ...rest),
+    maxDepth: configuredMaxNestingDepth(),
   });
   const hashes = hashesFor(blocks, uri);
   reconcileHashes(uri, hashes);
@@ -700,4 +708,8 @@ function numericTabSize(editor: vscode.TextEditor): number {
 function clearInlays(): void {
   inlayProvider?.dispose();
   inlayProvider = undefined;
+}
+
+function configuredMaxNestingDepth(): number {
+  return parseMaxNestingDepth(vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('maxNestingDepth'));
 }

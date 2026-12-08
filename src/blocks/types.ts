@@ -85,6 +85,11 @@ export interface FindBlocksOptions {
    * never load the `vscode` module.
    */
   executeCommand?: (command: string, ...args: unknown[]) => PromiseLike<unknown>;
+  /**
+   * Keep only this many levels of nesting (1 = top-level blocks only).
+   * 0 or omitted means no limit. See `sidenote.maxNestingDepth`.
+   */
+  maxDepth?: number;
 }
 
 /**

@@ -224,6 +224,7 @@ async function runExplain(
 
   const blocks = await findBlocks(editor.document, {
     executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+    maxDepth: getConfig().maxNestingDepth,
   });
   const selected = selectBlocksForExplain(
     blocks,
@@ -312,6 +313,7 @@ async function runExplain(
 
     const latest = await findBlocks(editor.document, {
       executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      maxDepth: getConfig().maxNestingDepth,
     });
     finishExplain(fileKey, hashesOf(selected, explained.paths, fileKey));
     reconcileHashes(fileKey, hashesOfAll(latest, fileKey));

@@ -12,6 +12,7 @@ import {
   blocksFromSymbols,
   findBlocks,
   flattenBlocks,
+  limitBlockDepth,
 } from '../src/blocks/findBlocks';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -516,5 +517,54 @@ describe('findBlocks — empty provider and injected executeCommand', () => {
       expect(block.source.length).toBeGreaterThan(0);
       expect(block.languageId).toBe('terraform');
     }
+  });
+});
+
+describe('limitBlockDepth / maxDepth option', () => {
+  const range = (start: number, end: number) => ({ start: { line: start }, end: { line: end } });
+  const symbols: DocumentSymbolLike[] = [
+    {
+      name: 'Outer',
+      kind: SymbolKind.Class,
+      range: range(0, 20),
+      children: [
+        {
+          name: 'method',
+          kind: SymbolKind.Method,
+          range: range(1, 10),
+          children: [{ name: 'inner', kind: SymbolKind.Function, range: range(2, 5), children: [] }],
+        },
+      ],
+    },
+  ];
+  const text = Array.from({ length: 21 }, (_, i) => `line ${i}`).join('\n');
+  const doc = { getText: () => text, languageId: 'typescript' };
+
+  it('keeps everything when the limit is 0 or missing', async () => {
+    expect(flattenBlocks(await findBlocks(doc, { symbols })).map((b) => b.name)).toEqual(['Outer', 'method', 'inner']);
+    expect(flattenBlocks(await findBlocks(doc, { symbols, maxDepth: 0 })).length).toBe(3);
+  });
+
+  it('keeps only the requested number of levels', async () => {
+    expect(flattenBlocks(await findBlocks(doc, { symbols, maxDepth: 1 })).map((b) => b.name)).toEqual(['Outer']);
+    expect(flattenBlocks(await findBlocks(doc, { symbols, maxDepth: 2 })).map((b) => b.name)).toEqual([
+      'Outer',
+      'method',
+    ]);
+  });
+
+  it('applies to Terraform blocks too', async () => {
+    const hcl = 'resource "aws_security_group" "sg" {\n  dynamic "ingress" {\n    content {}\n  }\n}\n';
+    const tf = { getText: () => hcl, languageId: 'terraform' };
+    const all = flattenBlocks(await findBlocks(tf));
+    const top = flattenBlocks(await findBlocks(tf, { maxDepth: 1 }));
+    expect(all.length).toBeGreaterThan(1);
+    expect(top.length).toBe(1);
+  });
+
+  it('does not mutate the input tree', () => {
+    const blocks = blocksFromSymbols(symbols, text, 'typescript');
+    limitBlockDepth(blocks, 1);
+    expect(flattenBlocks(blocks).length).toBe(3);
   });
 });

@@ -221,6 +221,14 @@
           "maximum": 800,
           "order": 6,
           "description": "Width of the sidenote descriptions in the margin, in pixels. Longer descriptions wrap over up to three lines. Sidenote cannot measure the editor width, so raise this on a wide screen or lower it on a narrow one."
+        },
+        "sidenote.maxNestingDepth": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10,
+          "order": 7,
+          "description": "How many levels of nested blocks get a sidenote. 1 shows top-level blocks only (classes, top-level functions), 2 adds the blocks inside them (methods), and so on. 0 means no limit. Lower this if deeply nested code gets crowded."
         }
       }
     }

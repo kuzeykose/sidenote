@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`sidenote.maxNestingDepth` setting.** Limits how many levels of nested blocks get a sidenote, so deeply nested code doesn't get chaotic. `1` shows top-level blocks only, `2` adds one nested level, and so on; `0` (default) keeps every level. Also on the Sidenote settings page. Changing it redraws open sidenotes right away. Thanks to GfxJG for the suggestion.
+
 ## 0.0.15
 
 ### Fixed
