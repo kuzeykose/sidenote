@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.0.11
+
+First release on the Visual Studio Marketplace and Open VSX, as **Sidenote – AI Code Notes**. The plain name "Sidenote" is already used by another Marketplace extension; the extension ID stays `kuzeykose.sidenote`. The listing links to https://kuzeykose.com/sidenote.
+
 ## 0.0.10
 
-First release on the Visual Studio Marketplace and Open VSX. Sidenote is now MIT licensed and has a marketplace icon.
+Sidenote is now MIT licensed and has a marketplace icon. (Not published: the Marketplace rejected the display name.)
 
 ### Changed
 
