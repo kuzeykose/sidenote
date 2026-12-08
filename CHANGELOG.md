@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.13
+## 0.0.14
 
-- Simpler install steps on the listing page. No code changes.
+- Simpler install steps and better search tags on the listing page. No code changes.
 
 ## 0.0.12
 
