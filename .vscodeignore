@@ -17,3 +17,4 @@ tsconfig.integration.json
 **/*.map
 **/*.ts
 **/.vscode-test.*
+zed/**

@@ -1,0 +1,32 @@
+id = "sidenote"
+name = "Sidenote"
+description = "One-line AI descriptions beside each code block, shown as inlay hints. Prototype."
+version = "0.0.1"
+schema_version = 1
+authors = ["kuzeykose"]
+repository = "https://github.com/kuzeykose/sidenote"
+
+# One server attached to many languages, the way the Typos extension does it.
+# Languages Zed doesn't have installed are ignored.
+[language_servers.sidenote]
+name = "Sidenote"
+languages = [
+    "C",
+    "C#",
+    "C++",
+    "Dart",
+    "Go",
+    "HCL",
+    "Java",
+    "JavaScript",
+    "Kotlin",
+    "PHP",
+    "Python",
+    "Rust",
+    "Scala",
+    "Swift",
+    "Terraform",
+    "Terraform Vars",
+    "TSX",
+    "TypeScript",
+]

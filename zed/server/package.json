@@ -1,0 +1,27 @@
+{
+  "name": "sidenote-lsp",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Prototype language server that shows Sidenote's one-line block descriptions as inlay hints (for Zed and other LSP editors).",
+  "license": "MIT",
+  "bin": {
+    "sidenote-lsp": "dist/sidenote-lsp.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "check-types": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "esbuild": "^0.25.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3",
+    "vscode-jsonrpc": "^8.2.1",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12"
+  }
+}
